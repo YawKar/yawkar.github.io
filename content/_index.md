@@ -12,31 +12,17 @@ Hey! Feel free to get to know me through my posts here =]
 
 ## whoami
 
-- Karpov Vadim (<span id="my-age"></span> y.o.)
-- I speak: \[English, Russian\]
+- yawkar (duh)
+- I speak: \[🇺🇸 🇷🇺\]
 - Topics I explore:
-  - 🐧 Linux 
-  - 💻 SW Engineering 
-  - ⚙️ Systems programming 
-  - ❄️ Nix/NixOS 
+    - 🐧 Linux (kernel & distributions)
+    - ⚙️ Systems engineering
+    - 🌐 Networks
+    - ❄️ Nix/NixOS
 
 ## Ways to reach out to me
 
 - [mail:yawkarpov@gmail.com](mailto:yawkarpov@gmail.com)
 - [github:yawkar](https://github.com/yawkar)
 - [telegram:@yawkar](https://t.me/yawkar)
-
-<script>
-    const birthDate = new Date("2003-02-27");
-    const today = new Date();
-    
-    let age = today.getFullYear() - birthDate.getFullYear();
-    const m = today.getMonth() - birthDate.getMonth();
-    
-    if (m < 0 || (m === 0 && today.getDate() < birthDate.getDate())) {
-        age--;
-    }
-    
-    document.getElementById("my-age").textContent = age;
-</script>
 
