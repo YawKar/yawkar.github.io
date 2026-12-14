@@ -36,6 +36,7 @@ search_path = "$BASE_URL/search/"
 menu_links = [
   { url = "$BASE_URL/", name = "Home", icon = "home.svg" },
   { url = "$BASE_URL/posts/", name = "Posts", icon = "chat.svg" },
+  { url = "$BASE_URL/loose_ends/", name = "Loose Ends", icon = "question-answering.svg" },
   { url = "$BASE_URL/gallery/", name = "Gallery", icon = "color-palette.svg" },
   { url = "$BASE_URL/tags/", name = "Tags", icon = "idea.svg" },
   { url = "$BASE_URL/search/", name = "Search", icon = "search.svg" },
