@@ -6,11 +6,7 @@ in_search_index = true
 images = []
 +++
 
-# Home
-
-Hey! Feel free to get to know me through my posts here =]
-
-## whoami
+# whoami
 
 - yawkar (duh)
 - I speak: \[🇺🇸 🇷🇺\]
@@ -20,7 +16,7 @@ Hey! Feel free to get to know me through my posts here =]
     - 🌐 Networks
     - ❄️ Nix/NixOS
 
-## Ways to reach out to me
+# Ways to reach out to me
 
 - [mail:yawkarpov@gmail.com](mailto:yawkarpov@gmail.com)
 - [github:yawkar](https://github.com/yawkar)
