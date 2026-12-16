@@ -9,7 +9,7 @@ images = []
 # whoami
 
 - yawkar (duh)
-- I speak: \[🇺🇸 🇷🇺\]
+- I speak: \[🇬🇧 🇷🇺\]
 - Topics I explore:
     - 🐧 Linux (kernel & distributions)
     - ⚙️ Systems engineering
