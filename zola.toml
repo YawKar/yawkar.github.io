@@ -23,6 +23,10 @@ dark_theme = "github-dark"
 
 [search]
 index_format = "fuse_javascript"
+truncate_content_length = 500
+include_title = true
+include_description = true
+include_content = true
 
 [slugify]
 paths = "on"
