@@ -7,7 +7,7 @@ default:
 [group("Code Style")]
 format check="":
     # nix
-    find . -type f -name "*.nix" -exec nixfmt -sv {{ if check != "" { "-c" } else { "" } }} {} + 
+    find . -type f -name "*.nix" -exec nixfmt -sv {{ if check != "" { "-c" } else { "" } }} {} +
     # just
     just --fmt {{ if check != "" { "--check" } else { "" } }}
 [group("Code Style")]
@@ -19,7 +19,7 @@ lint fix="":
     # nix
     statix {{ if fix != "" { "fix" } else { "check" } }}
     # lychee: dead links
-    lychee -v .
+    lychee --config ./lychee.toml -v .
 [group("Code Style")]
 lint-fix: (lint "fix")
 

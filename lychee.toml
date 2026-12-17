@@ -6,8 +6,11 @@ exclude_path = [
   "./templates",
   "./static",
 ]
-include_mail = true
+exclude = [
+  '^https?://sourceware\.org/git.*'
+]
+include_mail = false
 exclude_all_private = true
 archive = "wayback"
 suggest = true
-timeout = 1
+timeout = 5
