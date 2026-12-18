@@ -6,9 +6,9 @@ in_search_index = true
 images = []
 +++
 
-# whoami
+# Who am I?
 
-- yawkar (duh)
+- yawkar
 - I speak: \[🇬🇧 🇷🇺\]
 - Topics I explore:
     - 🐧 Linux (kernel & distributions)
@@ -16,7 +16,7 @@ images = []
     - 🌐 Networks
     - ❄️ Nix/NixOS
 
-# Ways to reach out to me
+# Ways to reach out to me:
 
 - [mail:yawkarpov@gmail.com](mailto:yawkarpov@gmail.com)
 - [github:yawkar](https://github.com/yawkar)

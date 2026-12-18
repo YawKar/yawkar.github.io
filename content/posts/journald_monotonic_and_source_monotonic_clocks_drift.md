@@ -1,8 +1,8 @@
 +++
-title = "[🧵][journald] \"Back to the Future\" or clock drift between `_SOURCE_MONOTONIC_TIMESTAMP` and `__MONOTONIC_TIMESTAMP`"
+title = "[journald] \"Back to the Future\" or clock drift between `_SOURCE_MONOTONIC_TIMESTAMP` and `__MONOTONIC_TIMESTAMP`"
 date = 2026-12-17
 [taxonomies]
-tags= ["loose_ends", "journald", "linux", "clocks"]
+tags= ["journald", "linux", "clocks"]
 +++
 
 # Intro

@@ -1,8 +1,8 @@
 +++
-title = "[🧵][journald] Missing fields due to TOCTOU race condition"
+title = "[journald] Missing fields due to TOCTOU race condition"
 date = 2026-12-16
 [taxonomies]
-tags= ["loose_ends", "journald", "race_condition"]
+tags= ["journald", "race_condition"]
 +++
 
 There is a **Time-of-Check to Time-of-Use**[^cwe] type of race condition in how `journald` enriches entries with senders' metadata.

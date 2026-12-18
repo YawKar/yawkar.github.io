@@ -1,8 +1,8 @@
 +++
-title = "[🧵][journald] Distinguishing kernel-generated messages from userspace-injected"
+title = "[journald] Distinguishing kernel-generated messages from userspace-injected"
 date = 2026-12-15
 [taxonomies]
-tags= ["loose_ends", "linux", "journald"]
+tags= ["linux", "journald"]
 +++
 
 # Exposition
