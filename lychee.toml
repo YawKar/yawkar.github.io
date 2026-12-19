@@ -1,7 +1,17 @@
-extensions = ["md"]
+# Logs
+verbose = "warn"
+
+# Caching
+cache = true
+max_cache_age = "2d"
+
+# What to index
+extensions = ["html"]
+root_dir = "./public"
+index_files = ["index.html"]
+include_mail = false
 exclude_path = [
   "./themes",
-  "./public",
   "./sass",
   "./templates",
   "./static",
@@ -9,8 +19,12 @@ exclude_path = [
 exclude = [
   '^https?://sourceware\.org/git.*'
 ]
-include_mail = false
 exclude_all_private = true
+
+# How to index
+remap = [
+  "https://yawkar.github.io file:///home/yawkar/Projects/own/github/yawkar.github.io/public"
+]
 archive = "wayback"
 suggest = true
 timeout = 5

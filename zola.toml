@@ -29,9 +29,9 @@ include_description = true
 include_content = true
 
 [slugify]
-paths = "on"
-taxonomies = "on"
-anchors = "on"
+paths = "safe"
+taxonomies = "safe"
+anchors = "safe"
 
 [extra]
 keywords = "yawkar, engineering, rust, linux"

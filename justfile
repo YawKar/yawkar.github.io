@@ -3,6 +3,10 @@
 default:
     @just --list --unsorted
 
+[group("Build")]
+build:
+    zola build
+
 # format everything
 [group("Code Style")]
 format check="":
@@ -15,11 +19,11 @@ format-check: (format "check")
 
 # lint everything
 [group("Code Style")]
-lint fix="":
+lint fix="": build
     # nix
     statix {{ if fix != "" { "fix" } else { "check" } }}
     # lychee: dead links
-    lychee --config ./lychee.toml -v .
+    lychee --config ./lychee.toml ./public
 [group("Code Style")]
 lint-fix: (lint "fix")
 
