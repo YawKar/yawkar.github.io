@@ -1,8 +1,8 @@
 +++
-title = "[troubleshoot] Where did my core dumps go? Catching PhantomJS zeroing RLIMIT_CORE"
+title = "[troubleshooting] Where did my core dumps go? Catching PhantomJS zeroing RLIMIT_CORE"
 date = 2026-03-30
 [taxonomies]
-tags= ["linux", "troubleshoot"]
+tags= ["linux", "troubleshooting"]
 +++
 
 # TL;DR
