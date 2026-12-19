@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en" prefix="og: https://ogp.me/ns#">
+<head>
+<meta charset="UTF-8" />
+<meta http-equiv="X-UA-Compatible"
+      content="IE=edge">
+<meta name="viewport"
+      content="width=device-width, initial-scale=1.0" />
+<meta name="description"
+      content="software, linux, nix, cats... what?" />
+<meta name="keywords"
+      content="yawkar, engineering, rust, linux" /> 
+
+<title>
+  [journald] Distinguishing kernel-generated messages from userspace-injected // yawkar&#x27;s blog</title>
+<meta property="og:site_name" content="yawkar&#x27;s blog"/>
+<meta property="og:title" content="yawkar&#x27;s blog | [journald] Distinguishing kernel-generated messages from userspace-injected"/>
+<meta property="og:type" content="website"/>
+<meta property="og:url" content="https://yawkar.github.io/posts/journald_distinguishing_kernel_generated_messages_from_userspace_injected/"/>
+<meta property="og:description" content="software, linux, nix, cats... what?"/>
+
+<meta name="twitter:card" content="summary_large_image"/>
+<meta name="twitter:title" content="[journald] Distinguishing kernel-generated messages from userspace-injected"/>
+<meta name="twitter:description" content="software, linux, nix, cats... what?"/>
+<link rel="alternate" type="application/atom+xml" title="yawkar&#x27;s blog" href="https://yawkar.github.io/atom.xml">
+    <meta name="color-scheme" content="light dark">
+    
+    <style>
+html{font-family:monospace;font-size:1rem;line-height:1.5;margin:auto;max-width:70ch;padding:1.5rem 1em 3em}
+img{max-width:100%}img:not([src$=".svg"]),article>div,pre{border-radius:.3rem}img[src$="#pixelate"]{image-rendering:pixelated}
+h1,h2,h3,h4,h5,h6{font-size:inherit;margin:2rem 0 1em}
+h1::before{content:'# '/''}
+h2::before{content:'## '/''}
+h3::before{content:'### '/''}
+p{text-align:justify}p,ul,ol,.g,article>footer,article>header{margin:0 0 2em}
+pre,blockquote{padding:1.5rem;margin:0 0 1.5rem}pre{overflow-x:auto}pre code{background:0!important}blockquote{border-left:3px solid}blockquote>*:last-child{margin-bottom:0}
+article>img,article>p>img,article>div{display:block;margin-bottom:1.5rem;width:100%}
+.yt{aspect-ratio:16/9;width:100%;overflow:hidden}.yt iframe{width:100%;height:100%;border:0}
+.s{font-size:.85rem}
+.theme{display:inline-block;width:1.5rem;height:1.5rem}.theme img,.theme svg{width:100%;height:100%}
+html.lt .theme img:first-child,html.lt .theme svg:first-child,html.dk .theme img:last-child,html.dk .theme svg:last-child{display:none}
+header>div{margin-bottom:1.5rem}footer{margin-top:1.5rem}body>footer{display:flex;justify-content:space-between;flex-wrap:wrap;gap:.5rem}
+body>footer img,body>footer svg{width:1em;height:1em;vertical-align:middle}
+.tags{padding:.5rem 0 0 0}.tags li{display:inline}.tags li+li::before{content:' · '}
+nav{display:flex;gap:.5rem;margin:1.5rem 0}nav a{flex:1;display:flex;flex-direction:column;align-items:center;overflow:hidden;font-weight:bold}nav img,nav svg{width:2rem;height:2rem;margin-bottom:.25rem}nav a .s{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(7rem,1fr));gap:.5rem}.g a{aspect-ratio:1;display:flex;align-items:center;justify-content:center}.g img{object-fit:contain;max-height:100%;max-width:100%}
+.p{list-style:none;padding:0}.p ul{margin:0}.p>li{display:flex;gap:1rem;margin-bottom:1rem}.p time{display:flex;flex-direction:column;align-items:center;min-width:3rem;margin:.25rem 0}.p time span:first-child{font-size:1.5em;line-height:1}
+.lb{position:fixed;inset:0;background:#000d;display:flex;align-items:center;justify-content:center;z-index:999;cursor:pointer}.lb img{max-width:95vw;max-height:95vh}
+@media(max-width:30em){html{font-size:.9rem}header .desc{display:none}}
+.footnote-definition{font-size:.85rem;margin:0 0 .5em;display:flex;gap:.5em}.footnote-definition-label{min-width:1.5em}.footnote-definition p{margin:0}.footnote-reference{margin:0 .15em}
+html.lt{background:oklch(.96 .08 97);--tc:#f5e6b3;color:#000}
+html.lt a{color:oklch(.53 .24 258)}
+html.lt a:visited{color:oklch(.48 .24 291)}
+html.lt a.active,html.lt a:active,html.lt a:hover{color:oklch(.53 .27 325)}
+html.lt p,html.lt ul,html.lt ol,html.lt .desc{color:oklch(.4 .11 59)}
+html.lt blockquote,html.lt pre,html.lt code,html.lt article>img,html.lt article>p>img,html.lt .g img{background:oklch(.94 .1 93)!important}
+html.lt ::selection{background:#36c;color:#fff}html.lt .giallo{color-scheme:light!important}
+html.dk{background:#000;--tc:#000;color:#fff}
+html.dk a{color:oklch(.87 .24 166)}
+html.dk a:visited{color:oklch(.79 .13 297)}
+html.dk a.active,html.dk a:active,html.dk a:hover{color:oklch(.76 .25 345)}
+html.dk p,html.dk ul,html.dk ol,html.dk .desc{color:oklch(.92 .15 95)}
+html.dk img[src$=".svg"],html.dk nav svg,html.dk .theme svg,html.dk footer svg{filter:invert(1)}
+html.dk blockquote,html.dk pre,html.dk code,html.dk article>img,html.dk article>p>img,html.dk .g img{background:#222!important}
+html.dk ::selection{background:#fc0;color:#000}html.dk .giallo{color-scheme:dark!important}
+a.active,a:active,a:hover{text-decoration-style:wavy}
+.tags a{text-decoration-style:dotted}
+hr{border:0;border-top:1px dashed;clear:both;margin-bottom:1.5rem}
+@media print{*{color:#000!important;filter:none!important}html[class][class] *{background:none!important}html{font-size:.8rem;max-width:none;padding:0;background:#fff!important}.theme{display:none}img,pre{break-inside:avoid}}
+    </style>
+    <meta name="theme-color" id="tc"><script>(function(){var m=matchMedia('(prefers-color-scheme:dark)'),t=localStorage.theme,h=document.documentElement,c=document.getElementById('tc');t=t=='dk'||t=='lt'?t:m.matches?'dk':'lt';localStorage.theme=t;h.className=t;function u(){c.content=getComputedStyle(h).getPropertyValue('--tc')}u();window.zb=function(){t=t==='dk'?'lt':'dk';localStorage.theme=t;h.className=t;u()}})()</script>
+    
+</head>
+<body>
+    
+    <header>
+        <div class="s" style="display:flex;justify-content:space-between;align-items:center">
+            <span><strong>yawkar&#x27;s blog</strong><span class="desc"> · software, linux, nix, cats... what?</span></span>
+            <a href="#" onclick="zb();return false" class="theme" aria-label="Toggle theme" title="Toggle theme"><img src="/icons/light.svg" alt="Light mode"><img src="/icons/asleep.svg" alt="Dark mode"></a>
+        </div>
+        <hr>
+        <nav>
+            <a href="https://yawkar.github.io/" aria-label="Home"><img src="/icons/home.svg" alt=""><span class="s">Home</span></a>
+            <a href="https://yawkar.github.io/posts/" aria-label="Posts" class="active" aria-current="page"><img src="/icons/chat.svg" alt=""><span class="s">Posts</span></a>
+            <a href="https://yawkar.github.io/gallery/" aria-label="Gallery"><img src="/icons/color-palette.svg" alt=""><span class="s">Gallery</span></a>
+            <a href="https://yawkar.github.io/tags/" aria-label="Tags"><img src="/icons/idea.svg" alt=""><span class="s">Tags</span></a>
+            <a href="https://yawkar.github.io/search/" aria-label="Search"><img src="/icons/search.svg" alt=""><span class="s">Search</span></a>
+            </nav>
+    </header>
+    <hr>
+    <main>
+    
+<article>
+  <header>
+    <h1>[journald] Distinguishing kernel-generated messages from userspace-injected</h1>
+    <time class="s" datetime="2026-12-15">15 Dec 2026</time>
+  </header>
+  
+  <h1 id="Exposition">Exposition</h1>
+<p>A running Linux kernel maintains a dozen of different ring buffers, one of them is the <strong>devkmsg ring buffer</strong> for kernel messages. It can be used from inside the kernel using <code>printk()</code><sup class="footnote-reference"><a href="#message logging with printk">1</a></sup> functions and it's also exposed to userspace through a special character device <code>/dev/kmsg</code><sup class="footnote-reference"><a href="#devkmsg">2</a></sup> (it's part of kernel abi!), we can read it and write to it! And it supports<sup class="footnote-reference"><a href="#devkmsg">2</a></sup> syslog <code>&lt;N&gt;</code> prefix!</p>
+<pre class="giallo" style="color-scheme: light dark; color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);"><code data-lang="shellscript"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">lab@ubuntu-server:~$</span><span style="color: light-dark(#032F62, #9ECBFF);"> ll</span><span style="color: light-dark(#032F62, #9ECBFF);"> /dev/kmsg</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">crw-r--r--</span><span style="color: light-dark(#005CC5, #79B8FF);"> 1</span><span style="color: light-dark(#032F62, #9ECBFF);"> root</span><span style="color: light-dark(#032F62, #9ECBFF);"> root</span><span style="color: light-dark(#032F62, #9ECBFF);"> 1,</span><span style="color: light-dark(#005CC5, #79B8FF);"> 11</span><span style="color: light-dark(#032F62, #9ECBFF);"> Dec</span><span style="color: light-dark(#005CC5, #79B8FF);"> 15</span><span style="color: light-dark(#032F62, #9ECBFF);"> 14:05</span><span style="color: light-dark(#032F62, #9ECBFF);"> /dev/kmsg</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">lab@ubuntu-server:~$</span><span style="color: light-dark(#032F62, #9ECBFF);"> file</span><span style="color: light-dark(#032F62, #9ECBFF);"> /dev/kmsg</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">/dev/kmsg:</span><span style="color: light-dark(#032F62, #9ECBFF);"> character</span><span style="color: light-dark(#032F62, #9ECBFF);"> special</span><span> (1/11</span><span>)</span></span></code></pre>
+<p>According to <strong>The Syslog Protocol</strong><sup class="footnote-reference"><a href="#syslog protocol">3</a></sup>, it's possible to encode both priority and facility of a log-line using a single <code>&lt;PRIVAL&gt;</code> prefix where <code>PRIVAL</code> is defined as:</p>
+<pre class="giallo" style="color-scheme: light dark; color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);"><code data-lang="plain"><span class="giallo-l"><span>PRIVAL = (Facility * 8) + Severity</span></span>
+<span class="giallo-l"><span># Examples:</span></span>
+<span class="giallo-l"><span>1  = (Kernel        * 8) + Alert         = (0 * 8) + 1</span></span>
+<span class="giallo-l"><span>7  = (Kernel        * 8) + Debug         = (0 * 8) + 7</span></span>
+<span class="giallo-l"><span>14 = (User          * 8) + Informational = (1 * 8) + 6</span></span>
+<span class="giallo-l"><span>28 = (System Daemon * 8) + Warning       = (3 * 8) + 4</span></span></code></pre><h1 id="Rising_action">Rising action</h1>
+<p>What if we try to forge a kernel-generated message by using <code>&lt;PRIVAL&gt;</code> with <code>Facility=Kernel=0</code> and, say, <code>Priority=Informational=6</code>?</p>
+<pre class="giallo" style="color-scheme: light dark; color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);"><code data-lang="shellscript"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">lab@ubuntu-server:~$</span><span style="color: light-dark(#032F62, #9ECBFF);"> echo</span><span style="color: light-dark(#032F62, #9ECBFF);"> &quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">&lt;6&gt;forged message</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span style="color: light-dark(#D73A49, #F97583);"> |</span><span style="color: light-dark(#6F42C1, #B392F0);"> sudo</span><span style="color: light-dark(#032F62, #9ECBFF);"> tee</span><span style="color: light-dark(#032F62, #9ECBFF);"> /dev/kmsg</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">&lt;</span><span>6</span><span style="color: light-dark(#D73A49, #F97583);">&gt;</span><span>forged message</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">lab@ubuntu-server:~$</span><span style="color: light-dark(#032F62, #9ECBFF);"> journalctl</span><span style="color: light-dark(#032F62, #9ECBFF);"> MESSAGE=</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">forged message</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">o</span><span style="color: light-dark(#032F62, #9ECBFF);"> json-pretty</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-output-fields</span><span style="color: light-dark(#032F62, #9ECBFF);"> MESSAGE,PRIORITY,_TRANSPORT,SYSLOG_IDENTIFIER,SYSLOG_FACILITY</span></span>
+<span class="giallo-l"><span>{</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">    &quot;</span><span style="color: light-dark(#6F42C1, #B392F0);">MESSAGE</span><span style="color: light-dark(#6F42C1, #B392F0);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);"> :</span><span style="color: light-dark(#032F62, #9ECBFF);"> &quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">forged message</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">,</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">    &quot;</span><span style="color: light-dark(#6F42C1, #B392F0);">PRIORITY</span><span style="color: light-dark(#6F42C1, #B392F0);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);"> :</span><span style="color: light-dark(#032F62, #9ECBFF);"> &quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">6</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">,</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">    &quot;</span><span style="color: light-dark(#6F42C1, #B392F0);">SYSLOG_FACILITY</span><span style="color: light-dark(#6F42C1, #B392F0);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);"> :</span><span style="color: light-dark(#032F62, #9ECBFF);"> &quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">1</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">    &quot;</span><span style="color: light-dark(#6F42C1, #B392F0);">_TRANSPORT</span><span style="color: light-dark(#6F42C1, #B392F0);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);"> :</span><span style="color: light-dark(#032F62, #9ECBFF);"> &quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">kernel</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">,</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">    &quot;</span><span style="color: light-dark(#6F42C1, #B392F0);">_BOOT_ID</span><span style="color: light-dark(#6F42C1, #B392F0);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);"> :</span><span style="color: light-dark(#032F62, #9ECBFF);"> &quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">3e6edab261834fe0845cd93549b301e5</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">,</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">    &quot;</span><span style="color: light-dark(#6F42C1, #B392F0);">__SEQNUM</span><span style="color: light-dark(#6F42C1, #B392F0);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);"> :</span><span style="color: light-dark(#032F62, #9ECBFF);"> &quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">21975</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">,</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">    &quot;</span><span style="color: light-dark(#6F42C1, #B392F0);">__SEQNUM_ID</span><span style="color: light-dark(#6F42C1, #B392F0);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);"> :</span><span style="color: light-dark(#032F62, #9ECBFF);"> &quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">cb32c77aa6854cc5b13a246576f1181a</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">,</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">    &quot;</span><span style="color: light-dark(#6F42C1, #B392F0);">__REALTIME_TIMESTAMP</span><span style="color: light-dark(#6F42C1, #B392F0);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);"> :</span><span style="color: light-dark(#032F62, #9ECBFF);"> &quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">1797350874616998</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">,</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">    &quot;</span><span style="color: light-dark(#6F42C1, #B392F0);">__MONOTONIC_TIMESTAMP</span><span style="color: light-dark(#6F42C1, #B392F0);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);"> :</span><span style="color: light-dark(#032F62, #9ECBFF);"> &quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">7328524021</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">,</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">    &quot;</span><span style="color: light-dark(#6F42C1, #B392F0);">__CURSOR</span><span style="color: light-dark(#6F42C1, #B392F0);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);"> :</span><span style="color: light-dark(#032F62, #9ECBFF);"> &quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">s=cb32c77aa6854cc5b13a246576f1181a;i=55d7;b=3e6edab261834fe0845cd93549b301e5&gt;</span></span>
+<span class="giallo-l"><span style="color: light-dark(#032F62, #9ECBFF);">}</span></span></code></pre>
+<p>For some reason that we'll find out later <code>SYSLOG_FACILITY</code> was set to 1 which means user, not kernel. Let's try to send a message with facility set to 3 (system daemon) and the same severity. <code>(3 * 8) + 6 = 30</code>.</p>
+<pre class="giallo" style="color-scheme: light dark; color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);"><code data-lang="shellscript"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">lab@ubuntu-server:~$</span><span style="color: light-dark(#032F62, #9ECBFF);"> echo</span><span style="color: light-dark(#032F62, #9ECBFF);"> &quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">&lt;30&gt;hello from system daemon</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span style="color: light-dark(#D73A49, #F97583);"> |</span><span style="color: light-dark(#6F42C1, #B392F0);"> sudo</span><span style="color: light-dark(#032F62, #9ECBFF);"> tee</span><span style="color: light-dark(#032F62, #9ECBFF);"> /dev/kmsg</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">&lt;</span><span>3</span><span style="color: light-dark(#D73A49, #F97583);">0&gt;</span><span>hello from system daemon</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">lab@ubuntu-server:~$</span><span style="color: light-dark(#032F62, #9ECBFF);"> journalctl</span><span style="color: light-dark(#032F62, #9ECBFF);"> MESSAGE=</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">hello from system daemon</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">o</span><span style="color: light-dark(#032F62, #9ECBFF);"> json-pretty</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-output-fields</span><span style="color: light-dark(#032F62, #9ECBFF);"> MESSAGE,PRIORITY,_TRANSPORT,SYSLOG_IDENTIFIER,SYSLOG_FACILITY</span></span>
+<span class="giallo-l"><span>{</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">        &quot;</span><span style="color: light-dark(#6F42C1, #B392F0);">MESSAGE</span><span style="color: light-dark(#6F42C1, #B392F0);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);"> :</span><span style="color: light-dark(#032F62, #9ECBFF);"> &quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">hello from system daemon</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">,</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">        &quot;</span><span style="color: light-dark(#6F42C1, #B392F0);">PRIORITY</span><span style="color: light-dark(#6F42C1, #B392F0);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);"> :</span><span style="color: light-dark(#032F62, #9ECBFF);"> &quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">6</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">        &quot;</span><span style="color: light-dark(#6F42C1, #B392F0);">SYSLOG_FACILITY</span><span style="color: light-dark(#6F42C1, #B392F0);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);"> :</span><span style="color: light-dark(#032F62, #9ECBFF);"> &quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">3</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">,</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">        &quot;</span><span style="color: light-dark(#6F42C1, #B392F0);">_TRANSPORT</span><span style="color: light-dark(#6F42C1, #B392F0);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);"> :</span><span style="color: light-dark(#032F62, #9ECBFF);"> &quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">kernel</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">,</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">        &quot;</span><span style="color: light-dark(#6F42C1, #B392F0);">__REALTIME_TIMESTAMP</span><span style="color: light-dark(#6F42C1, #B392F0);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);"> :</span><span style="color: light-dark(#032F62, #9ECBFF);"> &quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">1797351244441550</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">,</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">        &quot;</span><span style="color: light-dark(#6F42C1, #B392F0);">__SEQNUM</span><span style="color: light-dark(#6F42C1, #B392F0);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);"> :</span><span style="color: light-dark(#032F62, #9ECBFF);"> &quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">21982</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">,</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">        &quot;</span><span style="color: light-dark(#6F42C1, #B392F0);">__SEQNUM_ID</span><span style="color: light-dark(#6F42C1, #B392F0);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);"> :</span><span style="color: light-dark(#032F62, #9ECBFF);"> &quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">cb32c77aa6854cc5b13a246576f1181a</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">,</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">        &quot;</span><span style="color: light-dark(#6F42C1, #B392F0);">__CURSOR</span><span style="color: light-dark(#6F42C1, #B392F0);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);"> :</span><span style="color: light-dark(#032F62, #9ECBFF);"> &quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">s=cb32c77aa6854cc5b13a246576f1181a;i=55de;b=3e6edab261834fe0845cd93549b301e5&gt;</span></span>
+<span class="giallo-l"><span style="color: light-dark(#032F62, #9ECBFF);">        &quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">__MONOTONIC_TIMESTAMP</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);"> : </span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">7698348572</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">,</span></span>
+<span class="giallo-l"><span style="color: light-dark(#032F62, #9ECBFF);">        &quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">_BOOT_ID</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);"> : </span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">3e6edab261834fe0845cd93549b301e5</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">,</span></span>
+<span class="giallo-l"><span style="color: light-dark(#032F62, #9ECBFF);">}</span></span></code></pre>
+<p>It set the correct facility! So what do we have:</p>
+<ol>
+<li>In case we set <code>SYSLOG_FACILITY=0</code> (kernel) it changes it to <code>SYSLOG_FACILITY=1</code> (user).</li>
+<li>Otherwise it allows the given <code>SYSLOG_FACILITY</code>.</li>
+</ol>
+<h1 id="Climax">Climax</h1>
+<p>Although half-way through digging I found that this behaviour was explicitly described in the admin-guide about devkmsg<sup class="footnote-reference"><a href="#devkmsg">2</a></sup>, I still wanted to see the code. <a rel="external" href="https://github.com/torvalds/linux/blob/741be8d29b7ed4f9410ff8e70589e93b816f150a/kernel/printk/printk.c#L739-L799">linux:/kernel/printk/printk.c#L739-L799</a>:</p>
+<pre class="giallo" style="color-scheme: light dark; color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);"><code data-lang="c"><span class="giallo-l"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">739</span><span style="color: light-dark(#D73A49, #F97583);">static</span><span style="color: light-dark(#D73A49, #F97583);"> ssize_t</span><span style="color: light-dark(#6F42C1, #B392F0);"> devkmsg_write</span><span>(</span><span style="color: light-dark(#D73A49, #F97583);">struct</span><span> kiocb </span><span style="color: light-dark(#D73A49, #F97583);">*</span><span style="color: light-dark(#E36209, #FFAB70);">iocb</span><span>,</span><span style="color: light-dark(#D73A49, #F97583);"> struct</span><span> iov_iter </span><span style="color: light-dark(#D73A49, #F97583);">*</span><span style="color: light-dark(#E36209, #FFAB70);">from</span><span>)</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">740</span><span>{</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">741</span><span style="color: light-dark(#D73A49, #F97583);">	char</span><span style="color: light-dark(#D73A49, #F97583);"> *</span><span>buf</span><span>,</span><span style="color: light-dark(#D73A49, #F97583);"> *</span><span>line</span><span>;</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">742</span><span style="color: light-dark(#D73A49, #F97583);">	int</span><span> level </span><span style="color: light-dark(#D73A49, #F97583);">=</span><span> default_message_loglevel</span><span>;</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">743</span><span style="color: light-dark(#6A737D, #6A737D);">    //</span><span style="color: light-dark(#6A737D, #6A737D);"> 👀 it sets LOG_USER by default!</span></span>
+<span class="giallo-l" style="background-color: light-dark(#F6F8FA, #2B3036);"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">744</span><span style="color: light-dark(#D73A49, #F97583);">	int</span><span> facility </span><span style="color: light-dark(#D73A49, #F97583);">=</span><span style="color: light-dark(#005CC5, #79B8FF);"> 1</span><span>;</span><span style="color: light-dark(#6A737D, #6A737D);">	/*</span><span style="color: light-dark(#6A737D, #6A737D);"> LOG_USER </span><span style="color: light-dark(#6A737D, #6A737D);">*/</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">745</span><span style="color: light-dark(#D73A49, #F97583);">	struct</span><span> file </span><span style="color: light-dark(#D73A49, #F97583);">*</span><span>file </span><span style="color: light-dark(#D73A49, #F97583);">=</span><span> iocb</span><span>-&gt;</span><span>ki_filp</span><span>;</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">746</span><span style="color: light-dark(#D73A49, #F97583);">	struct</span><span> devkmsg_user </span><span style="color: light-dark(#D73A49, #F97583);">*</span><span>user </span><span style="color: light-dark(#D73A49, #F97583);">=</span><span> file</span><span>-&gt;</span><span>private_data</span><span>;</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">747</span><span style="color: light-dark(#D73A49, #F97583);">	size_t</span><span> len </span><span style="color: light-dark(#D73A49, #F97583);">=</span><span style="color: light-dark(#6F42C1, #B392F0);"> iov_iter_count</span><span>(</span><span>from</span><span>)</span><span>;</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">748</span><span style="color: light-dark(#D73A49, #F97583);">	ssize_t</span><span> ret </span><span style="color: light-dark(#D73A49, #F97583);">=</span><span> len</span><span>;</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">749</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">750</span><span style="color: light-dark(#D73A49, #F97583);">	if</span><span> (</span><span>len </span><span style="color: light-dark(#D73A49, #F97583);">&gt;</span><span> PRINTKRB_RECORD_MAX</span><span>)</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">751</span><span style="color: light-dark(#D73A49, #F97583);">		return</span><span style="color: light-dark(#D73A49, #F97583);"> -</span><span>EINVAL</span><span>;</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">752</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">753</span><span style="color: light-dark(#6A737D, #6A737D);">	/*</span><span style="color: light-dark(#6A737D, #6A737D);"> Ignore when user logging is disabled. </span><span style="color: light-dark(#6A737D, #6A737D);">*/</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">754</span><span style="color: light-dark(#D73A49, #F97583);">	if</span><span> (</span><span>devkmsg_log </span><span style="color: light-dark(#D73A49, #F97583);">&amp;</span><span> DEVKMSG_LOG_MASK_OFF</span><span>)</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">755</span><span style="color: light-dark(#D73A49, #F97583);">		return</span><span> len</span><span>;</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">756</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">757</span><span style="color: light-dark(#6A737D, #6A737D);">	/*</span><span style="color: light-dark(#6A737D, #6A737D);"> Ratelimit when not explicitly enabled. </span><span style="color: light-dark(#6A737D, #6A737D);">*/</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">758</span><span style="color: light-dark(#D73A49, #F97583);">	if</span><span> (</span><span style="color: light-dark(#D73A49, #F97583);">!</span><span>(</span><span>devkmsg_log </span><span style="color: light-dark(#D73A49, #F97583);">&amp;</span><span> DEVKMSG_LOG_MASK_ON</span><span>)</span><span>)</span><span> {</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">759</span><span style="color: light-dark(#D73A49, #F97583);">		if</span><span> (</span><span style="color: light-dark(#D73A49, #F97583);">!</span><span style="color: light-dark(#6F42C1, #B392F0);">___ratelimit</span><span>(</span><span style="color: light-dark(#D73A49, #F97583);">&amp;</span><span>user</span><span>-&gt;</span><span>rs</span><span>,</span><span> current</span><span>-&gt;</span><span>comm</span><span>)</span><span>)</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">760</span><span style="color: light-dark(#D73A49, #F97583);">			return</span><span> ret</span><span>;</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">761</span><span>	}</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">762</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">763</span><span>	buf </span><span style="color: light-dark(#D73A49, #F97583);">=</span><span style="color: light-dark(#6F42C1, #B392F0);"> kmalloc</span><span>(</span><span>len</span><span style="color: light-dark(#D73A49, #F97583);">+</span><span style="color: light-dark(#005CC5, #79B8FF);">1</span><span>,</span><span> GFP_KERNEL</span><span>)</span><span>;</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">764</span><span style="color: light-dark(#D73A49, #F97583);">	if</span><span> (</span><span>buf </span><span style="color: light-dark(#D73A49, #F97583);">==</span><span style="color: light-dark(#005CC5, #79B8FF);"> NULL</span><span>)</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">765</span><span style="color: light-dark(#D73A49, #F97583);">		return</span><span style="color: light-dark(#D73A49, #F97583);"> -</span><span>ENOMEM</span><span>;</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">766</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">767</span><span style="color: light-dark(#E36209, #FFAB70);">	buf</span><span>[</span><span>len</span><span>]</span><span style="color: light-dark(#D73A49, #F97583);"> =</span><span style="color: light-dark(#032F62, #9ECBFF);"> &#39;</span><span style="color: light-dark(#005CC5, #79B8FF);">\0</span><span style="color: light-dark(#032F62, #9ECBFF);">&#39;</span><span>;</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">768</span><span style="color: light-dark(#D73A49, #F97583);">	if</span><span> (</span><span style="color: light-dark(#D73A49, #F97583);">!</span><span style="color: light-dark(#6F42C1, #B392F0);">copy_from_iter_full</span><span>(</span><span>buf</span><span>,</span><span> len</span><span>,</span><span> from</span><span>)</span><span>)</span><span> {</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">769</span><span style="color: light-dark(#6F42C1, #B392F0);">		kfree</span><span>(</span><span>buf</span><span>)</span><span>;</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">770</span><span style="color: light-dark(#D73A49, #F97583);">		return</span><span style="color: light-dark(#D73A49, #F97583);"> -</span><span>EFAULT</span><span>;</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">771</span><span>	}</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">772</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">773</span><span style="color: light-dark(#6A737D, #6A737D);">	/*</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">774</span><span style="color: light-dark(#6A737D, #6A737D);">	 * Extract and skip the syslog prefix &lt;[0-9]*&gt;. Coming from userspace</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">775</span><span style="color: light-dark(#6A737D, #6A737D);">	 * the decimal value represents 32bit, the lower 3 bit are the log</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">776</span><span style="color: light-dark(#6A737D, #6A737D);">	 * level, the rest are the log facility.</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">777</span><span style="color: light-dark(#6A737D, #6A737D);">	 *</span></span>
+<span class="giallo-l" style="background-color: light-dark(#F6F8FA, #2B3036);"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">778</span><span style="color: light-dark(#6A737D, #6A737D);">	 * If no prefix or no userspace facility is specified, we</span></span>
+<span class="giallo-l" style="background-color: light-dark(#F6F8FA, #2B3036);"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">779</span><span style="color: light-dark(#6A737D, #6A737D);">	 * enforce LOG_USER, to be able to reliably distinguish</span></span>
+<span class="giallo-l" style="background-color: light-dark(#F6F8FA, #2B3036);"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">780</span><span style="color: light-dark(#6A737D, #6A737D);">	 * kernel-generated messages from userspace-injected ones.</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">781</span><span style="color: light-dark(#6A737D, #6A737D);">	 */</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">782</span><span>	line </span><span style="color: light-dark(#D73A49, #F97583);">=</span><span> buf</span><span>;</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">783</span><span style="color: light-dark(#D73A49, #F97583);">	if</span><span> (</span><span style="color: light-dark(#E36209, #FFAB70);">line</span><span>[</span><span style="color: light-dark(#005CC5, #79B8FF);">0</span><span>]</span><span style="color: light-dark(#D73A49, #F97583);"> ==</span><span style="color: light-dark(#032F62, #9ECBFF);"> &#39;</span><span style="color: light-dark(#032F62, #9ECBFF);">&lt;</span><span style="color: light-dark(#032F62, #9ECBFF);">&#39;</span><span>)</span><span> {</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">784</span><span style="color: light-dark(#D73A49, #F97583);">		char</span><span style="color: light-dark(#D73A49, #F97583);"> *</span><span>endp </span><span style="color: light-dark(#D73A49, #F97583);">=</span><span style="color: light-dark(#005CC5, #79B8FF);"> NULL</span><span>;</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">785</span><span style="color: light-dark(#D73A49, #F97583);">		unsigned</span><span style="color: light-dark(#D73A49, #F97583);"> int</span><span> u</span><span>;</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">786</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">787</span><span>		u </span><span style="color: light-dark(#D73A49, #F97583);">=</span><span style="color: light-dark(#6F42C1, #B392F0);"> simple_strtoul</span><span>(</span><span>line </span><span style="color: light-dark(#D73A49, #F97583);">+</span><span style="color: light-dark(#005CC5, #79B8FF);"> 1</span><span>,</span><span style="color: light-dark(#D73A49, #F97583);"> &amp;</span><span>endp</span><span>,</span><span style="color: light-dark(#005CC5, #79B8FF);"> 10</span><span>)</span><span>;</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">788</span><span style="color: light-dark(#D73A49, #F97583);">		if</span><span> (</span><span>endp </span><span style="color: light-dark(#D73A49, #F97583);">&amp;&amp;</span><span style="color: light-dark(#E36209, #FFAB70);"> endp</span><span>[</span><span style="color: light-dark(#005CC5, #79B8FF);">0</span><span>]</span><span style="color: light-dark(#D73A49, #F97583);"> ==</span><span style="color: light-dark(#032F62, #9ECBFF);"> &#39;</span><span style="color: light-dark(#032F62, #9ECBFF);">&gt;</span><span style="color: light-dark(#032F62, #9ECBFF);">&#39;</span><span>)</span><span> {</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">789</span><span>			level </span><span style="color: light-dark(#D73A49, #F97583);">=</span><span style="color: light-dark(#6F42C1, #B392F0);"> LOG_LEVEL</span><span>(</span><span>u</span><span>)</span><span>;</span></span>
+<span class="giallo-l" style="background-color: light-dark(#F6F8FA, #2B3036);"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">790</span><span style="color: light-dark(#D73A49, #F97583);">			if</span><span> (</span><span style="color: light-dark(#6F42C1, #B392F0);">LOG_FACILITY</span><span>(</span><span>u</span><span>)</span><span style="color: light-dark(#D73A49, #F97583);"> !=</span><span style="color: light-dark(#005CC5, #79B8FF);"> 0</span><span>)</span></span>
+<span class="giallo-l" style="background-color: light-dark(#F6F8FA, #2B3036);"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">791</span><span>				facility </span><span style="color: light-dark(#D73A49, #F97583);">=</span><span style="color: light-dark(#6F42C1, #B392F0);"> LOG_FACILITY</span><span>(</span><span>u</span><span>)</span><span>;</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">792</span><span>			endp</span><span style="color: light-dark(#D73A49, #F97583);">++</span><span>;</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">793</span><span>			line </span><span style="color: light-dark(#D73A49, #F97583);">=</span><span> endp</span><span>;</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">794</span><span>		}</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">795</span><span>	}</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">796</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">797</span><span style="color: light-dark(#6F42C1, #B392F0);">	devkmsg_emit</span><span>(</span><span>facility</span><span>,</span><span> level</span><span>,</span><span style="color: light-dark(#032F62, #9ECBFF);"> &quot;</span><span style="color: light-dark(#005CC5, #79B8FF);">%s</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span>,</span><span> line</span><span>)</span><span>;</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">798</span><span style="color: light-dark(#6F42C1, #B392F0);">	kfree</span><span>(</span><span>buf</span><span>)</span><span>;</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">799</span><span style="color: light-dark(#D73A49, #F97583);">	return</span><span> ret</span><span>;</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln" style="color: light-dark(#1B1F234D, #444D56);">800</span><span>}</span></span></code></pre><h1 id="Resolution">Resolution</h1>
+<p>So as we can see from the docs and the code there is a way to distinguish kernel-generated and userspace-injected messages from <code>/dev/kmsg</code> ring buffer.</p>
+<h1 id="References">References</h1>
+<ul>
+<li>
+<div class="footnote-definition" id="message logging with printk"><sup class="footnote-definition-label">1</sup>
+<p><a rel="external" href="https://www.kernel.org/doc/html/v7.3/core-api/printk-basics.html">The Linux Kernel documentation: Core API: Message logging with printk</a></p>
+</div>
+</li>
+<li>
+<div class="footnote-definition" id="devkmsg"><sup class="footnote-definition-label">2</sup>
+<p><a rel="external" href="https://www.kernel.org/doc/html/v7.3/admin-guide/abi-testing.html#abi-dev-kmsg">The Linux Kernel documentation: Linux ABI: /dev/kmsg</a></p>
+</div>
+<ul>
+<li>
+<blockquote>
+<p>The logged line can be prefixed with a <N> syslog prefix, which carries the syslog priority and facility. The single decimal prefix number is composed of the 3 lowest bits being the syslog priority and the next 8 bits the syslog facility number.</p>
+</blockquote>
+</li>
+<li>
+<blockquote>
+<p>Every write() to the opened device node places a log entry in the kernel’s printk buffer.</p>
+</blockquote>
+</li>
+<li>
+<blockquote>
+<p>It is not possible to inject messages from userspace with the facility number LOG_KERN (0), to make sure that the origin of the messages can always be reliably determined.</p>
+</blockquote>
+</li>
+</ul>
+</li>
+<li>
+<div class="footnote-definition" id="syslog protocol"><sup class="footnote-definition-label">3</sup>
+<p><a rel="external" href="https://www.rfc-editor.org/rfc/rfc5424.html#section-6.2.1">The Syslog Protocol (Section 6.2.1: PRI)</a></p>
+</div>
+</li>
+</ul>
+
+  
+  
+  <footer class="s">
+    Tags: <a href='https://yawkar.github.io/tags/linux/'>linux</a>, <a href='https://yawkar.github.io/tags/journald/'>journald</a>
+  </footer>
+  
+  
+</article>
+</main>
+    <hr>
+    <footer class="s">
+        <span>© yawkar&#x27;s blog 2026</span>
+        <span><img src="/icons/rss.svg" alt=""> Feeds: <a href="https://yawkar.github.io/atom.xml">Atom</a> · <a href="https://yawkar.github.io/rss.xml">RSS</a></span>
+    </footer>
+    
+    
+    
+    <script>document.querySelectorAll('article img[srcset]').forEach(i=>{if(i.closest('a'))return;i.style.cursor='pointer';i.onclick=()=>{let d=document.createElement('div'),s=i.srcset.split(',').pop().trim().split(' ')[0];d.className='lb';d.innerHTML='<img src="'+s+'">';document.body.style.overflow='hidden';d.onclick=()=>{d.remove();document.body.style.overflow=''};document.body.appendChild(d)}})</script>
+    </body>
+</html>
