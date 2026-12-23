@@ -18,9 +18,9 @@ But at the same time `journald` does somehow populate its own messages sent over
 Let's look at an example log and speculate on the connection between `SYSLOG_PID` field parsed by `journald` and the square bracketed note of the pid.
 
 ```shell,hl_lines=2 10 19
-lab@ubuntu-server:~$ sudo dmesg | grep "user-1000.journal: Journal file uses a different sequence number ID, rotating."
+lab:~$ sudo dmesg | grep "user-1000.journal: Journal file uses a different sequence number ID, rotating."
 [   11.365139] systemd-journald[331]: /var/log/journal/60486b2cf8084d4abc00dfcb1f99ffa6/user-1000.journal: Journal file uses a different sequence number ID, rotating.
-lab@ubuntu-server:~$ journalctl _TRANSPORT=kernel -t systemd-journald -o json -n +1 |
+lab:~$ journalctl _TRANSPORT=kernel -t systemd-journald -o json -n +1 |
 > jq -S
 {
   "MESSAGE": "/var/log/journal/60486b2cf8084d4abc00dfcb1f99ffa6/user-1000.journal: Journal file uses a different sequence number ID, rotating.",
@@ -61,15 +61,15 @@ lab@ubuntu-server:~$ journalctl _TRANSPORT=kernel -t systemd-journald -o json -n
 Let's test the hypothesis! In the example below I run a sleepy python process on behalf of which I send a message about it through the `/dev/kmsg`.
 
 ```shell,hl_lines=16
-lab@ubuntu-server:~$ python3 -u -c "import time; time.sleep(60); print('i am done')"
+lab:~$ python3 -u -c "import time; time.sleep(60); print('i am done')"
 ^Z
 [1]+  Stopped                 python3 -u -c "import time; time.sleep(60); print('i am done')"
-lab@ubuntu-server:~$ jobs -l
+lab:~$ jobs -l
 [1]+  1306 Stopped                 python3 -u -c "import time; time.sleep(60); print('i am done')"
-lab@ubuntu-server:~$ echo "<30>python-userspace[1306]: message about the python process" |
+lab:~$ echo "<30>python-userspace[1306]: message about the python process" |
 > sudo tee /dev/kmsg
 <30>python-userspace[1306]: message about the python process
-lab@ubuntu-server:~$ sudo journalctl -o json-pretty _TRANSPORT=kernel -r -n 1 |
+lab:~$ sudo journalctl -o json-pretty _TRANSPORT=kernel -r -n 1 |
 > jq -S
 {
   "MESSAGE": "message about the python process",
@@ -97,12 +97,12 @@ Test has confirmed that `journald` **does** indeed **parse** `[PID]` as `SYSLOG_
 
 I'll use `PRIVAL = Syslog(5) * 8 + Info(6) = 46`:
 ```shell,hl_lines=12-13 15-19 22 24 26-29 31
-lab@ubuntu-server:~$ systemctl show -p MainPID systemd-journald.service
+lab:~$ systemctl show -p MainPID systemd-journald.service
 MainPID=331
-lab@ubuntu-server:~$ echo "<46>systemd-journald[331]: forged by root via kmsg" |
+lab:~$ echo "<46>systemd-journald[331]: forged by root via kmsg" |
 > sudo tee /dev/kmsg
 <46>systemd-journald[331]: forged by root via kmsg
-lab@ubuntu-server:~$ journalctl -u systemd-journald.service -n 1 -o json |
+lab:~$ journalctl -u systemd-journald.service -n 1 -o json |
 > jq -S
 {
   "MESSAGE": "forged by root via kmsg",
@@ -142,7 +142,7 @@ So we can get the metadata populated but only if we have the identifier of `syst
 
 Let's look at the diff between the forged and the real message from the `systemd-journald.service`:
 ```diff
-lab@ubuntu-server:~$ diff -u <(cat forged_message.json) <(cat real_message.json)
+lab:~$ diff -u <(cat forged_message.json) <(cat real_message.json)
 --- /dev/fd/63	2026-12-19 11:34:40.741627301 +0000
 +++ /dev/fd/62	2026-12-19 11:34:40.742627313 +0000
 @@ -1,5 +1,5 @@

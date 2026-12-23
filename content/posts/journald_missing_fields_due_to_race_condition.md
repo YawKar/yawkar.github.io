@@ -14,7 +14,7 @@ Process can already be dead when `journald` tries to get its metadata from `/pro
 I'll use the `_COMM` field that gets its value from `/proc/_PID/comm`.
 
 ```shell
-lab@ubuntu-server:~$ man systemd.journal-fields |
+lab:~$ man systemd.journal-fields |
 > grep "_COMM=, _EXE=, _CMDLINE=$" -A 1 |
 > tr -s ' '
  _COMM=, _EXE=, _CMDLINE=
@@ -24,10 +24,10 @@ lab@ubuntu-server:~$ man systemd.journal-fields |
 To trigger the race condition we can try to spam logs from short-living logger processes.
 
 ```shell
-lab@ubuntu-server:~$ for i in $(seq 1000); do
+lab:~$ for i in $(seq 1000); do
 > logger -t very_fast_logs "iter: $i"
 > done
-lab@ubuntu-server:~$ journalctl -t very_fast_logs -o json |
+lab:~$ journalctl -t very_fast_logs -o json |
 > jq -r '._COMM // "missing"' |
 > sort |
 > uniq -c
@@ -38,9 +38,9 @@ lab@ubuntu-server:~$ journalctl -t very_fast_logs -o json |
 And we got it! Let's look at the difference between two entries.
 
 ```shell
-lab@ubuntu-server:~$ journalctl -t very_fast_logs -o json |
+lab:~$ journalctl -t very_fast_logs -o json |
 > jq -S 'select(has("_COMM") | not)' > raced_entry.json
-lab@ubuntu-server:~$ cat raced_entry.json
+lab:~$ cat raced_entry.json
 {
   "MESSAGE": "iter: 455",
   "PRIORITY": "5",
@@ -62,9 +62,9 @@ lab@ubuntu-server:~$ cat raced_entry.json
   "__SEQNUM": "25179",
   "__SEQNUM_ID": "a76fdfc1ffdf4a20840b5020b412ddf1"
 }
-lab@ubuntu-server:~$ journalctl -t very_fast_logs -o json -n 1 -r |
+lab:~$ journalctl -t very_fast_logs -o json -n 1 -r |
 > jq -S > full_entry.json
-lab@ubuntu-server:~$ cat full_entry.json
+lab:~$ cat full_entry.json
 {
   "MESSAGE": "iter: 1000",
   "PRIORITY": "5",
@@ -101,7 +101,7 @@ lab@ubuntu-server:~$ cat full_entry.json
 ```
 
 ```diff
-lab@ubuntu-server:~$ diff -u <(cat raced_entry.json) <(cat full_entry.json)
+lab:~$ diff -u <(cat raced_entry.json) <(cat full_entry.json)
 --- /dev/fd/63	2026-12-16 13:36:55.146410461 +0000
 +++ /dev/fd/62	2026-12-16 13:36:55.146410461 +0000
 @@ -1,21 +1,33 @@

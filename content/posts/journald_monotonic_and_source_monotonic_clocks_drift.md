@@ -10,7 +10,7 @@ tags= ["journald", "linux", "clocks"]
 In my recent experiments with `journald` I've stumbled upon an interesting case. When I sent a message through `/dev/kmsg` and then read it through `journalctl` it showed that kernel's `_SOURCE_MONOTONIC_TIMESTAMP` was ahead of `journald`'s `__MONOTONIC_TIMESTAMP` which approximates the time of the write made.
 
 ```shell
-lab@ubuntu-server:~$ man systemd.journal-fields |
+lab:~$ man systemd.journal-fields |
 > grep -A3 __MONOTONIC_TIMESTAMP= |
 > tr -s ' '
  __MONOTONIC_TIMESTAMP=
@@ -24,15 +24,15 @@ lab@ubuntu-server:~$ man systemd.journal-fields |
 Here's the setup (I'll use `LOG_USER(1)` facility with `Informational(6)` severity, thus `1*8 + 6 = 14` as `<PRIVAL>`):
 
 ```shell
-lab@ubuntu-server:~$ cat <<EOF > the_line
+lab:~$ cat <<EOF > the_line
 > <14>\
 > when this baby hits 88 miles per hour \
 > you're gonna see some serious shit.
 > EOF
 ```
 ```shell,hl_lines=12 15 22
-lab@ubuntu-server:~$ sudo cp the_line /dev/kmsg
-lab@ubuntu-server:~$ journalctl _TRANSPORT=kernel -o json -n 1 -r |
+lab:~$ sudo cp the_line /dev/kmsg
+lab:~$ journalctl _TRANSPORT=kernel -o json -n 1 -r |
 > jq -S
 {
   "MESSAGE": "when this baby hits 88 miles per hour you're gonna see some serious shit.",
@@ -50,7 +50,7 @@ lab@ubuntu-server:~$ journalctl _TRANSPORT=kernel -o json -n 1 -r |
   "__SEQNUM": "27329",
   "__SEQNUM_ID": "8aa55f97ac6e4c00bc0fd3134cd125e0"
 }
-lab@ubuntu-server:~$ journalctl _TRANSPORT=kernel -o json -n 1 -r |
+lab:~$ journalctl _TRANSPORT=kernel -o json -n 1 -r |
 > jq '(._SOURCE_MONOTONIC_TIMESTAMP | tonumber) - (.__MONOTONIC_TIMESTAMP | tonumber)'
 208464
 ```
@@ -88,7 +88,7 @@ In journalctl it's used like so:
 
 And `man 2 clock_gettime` shows us:
 ```shell
-lab@ubuntu-server:~$ man 2 clock_gettime  |
+lab:~$ man 2 clock_gettime  |
 > grep -A10 CLOCK_MONOTONIC$ |
 > tr -s ' '
  CLOCK_MONOTONIC

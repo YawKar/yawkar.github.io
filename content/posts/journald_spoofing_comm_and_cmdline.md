@@ -14,12 +14,12 @@ There's a triplet of trusted* fields in a `journald` entry that should normally 
 Here I use `bash` built-in called `exec` that replaces the outer `bash -c` shell with the inner `bash -c` while setting its `argv[0]` to `/usr/sbin/sshd` and inside the inner shell I rewrite the `/proc/self/comm` to `sshd` using another built-in `printf`. I add `sleep 5` to the end to give some time for `journald` to gather the `procfs` metadata before the process dies.
 
 ```shell,hl_lines=2-3 14-16
-lab@ubuntu-server:~$ systemd-cat bash -c '
+lab:~$ systemd-cat bash -c '
 exec -a /usr/sbin/sshd bash -c "
 printf sshd > /proc/self/comm;
 echo with spoofed cmdline and comm;
 sleep 5"'
-lab@ubuntu-server:~$ journalctl _COMM=sshd -n 1 -o json | jq -S
+lab:~$ journalctl _COMM=sshd -n 1 -o json | jq -S
 {
   "MESSAGE": "with spoofed cmdline and comm",
   "PRIORITY": "6",
@@ -61,12 +61,12 @@ lab@ubuntu-server:~$ journalctl _COMM=sshd -n 1 -o json | jq -S
 Let's strace it and see:
 
 ```shell,hl_lines=5 12 17
-lab@ubuntu-server:~$ strace bash -c "
+lab:~$ strace bash -c "
 > exec -a abracadabra whoami
 > " 2>&1 | grep execve
 execve("/usr/bin/bash", ["bash", "-c", "\nexec -a abracadabra whoami\n"], 0x7ffe6f1c22e0 /* 22 vars */) = 0
 execve("/usr/bin/whoami", ["abracadabra"], 0x63428210ed80 /* 22 vars */) = 0
-lab@ubuntu-server:~$ man 2 execve |
+lab:~$ man 2 execve |
 > grep -A4 SYNOPSIS |
 > tr -s ' '
 SYNOPSIS
@@ -74,7 +74,7 @@ SYNOPSIS
 
  int execve(const char *pathname, char *const _Nullable argv[],
  char *const _Nullable envp[]);
-lab@ubuntu-server:~$ bash -c "
+lab:~$ bash -c "
 > exec -a HELLO cat /proc/self/cmdline" |
 > tr '\0' ' '
 HELLO /proc/self/cmdline
@@ -87,16 +87,16 @@ It appears that `exec -a NAME`, indeed, simply passes `NAME` as `argv[0]` to the
 Well, it overwrites what was written there before.
 
 ```shell
-lab@ubuntu-server:~$ cat /proc/$BASHPID/comm
+lab:~$ cat /proc/$BASHPID/comm
 bash
-lab@ubuntu-server:~$ printf HELLO > /proc/self/comm
-lab@ubuntu-server:~$ cat /proc/$BASHPID/comm
+lab:~$ printf HELLO > /proc/self/comm
+lab:~$ cat /proc/$BASHPID/comm
 HELLO
 ```
 
 For those who don't know: `$BASHPID` expands to this (sub-)shell's `PID`.
 ```shell
-lab@ubuntu-server:~$ man 1 bash |
+lab:~$ man 1 bash |
 > grep "BASHPID$" -A3 |
 > tr -s ' '
  BASHPID

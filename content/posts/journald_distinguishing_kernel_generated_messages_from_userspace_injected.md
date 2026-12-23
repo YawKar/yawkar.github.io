@@ -9,9 +9,9 @@ tags= ["linux", "journald"]
 
 A running Linux kernel maintains a dozen of different ring buffers, one of them is the **devkmsg ring buffer** for kernel messages. It can be used from inside the kernel using `printk()`[^message logging with printk] functions and it's also exposed to userspace through a special character device `/dev/kmsg`[^devkmsg] (it's part of kernel abi!), we can read it and write to it! And it supports[^devkmsg] syslog `<N>` prefix!
 ```shell
-lab@ubuntu-server:~$ ll /dev/kmsg
+lab:~$ ll /dev/kmsg
 crw-r--r-- 1 root root 1, 11 Dec 15 14:05 /dev/kmsg
-lab@ubuntu-server:~$ file /dev/kmsg
+lab:~$ file /dev/kmsg
 /dev/kmsg: character special (1/11)
 ```
 
@@ -30,9 +30,9 @@ PRIVAL = (Facility * 8) + Severity
 What if we try to forge a kernel-generated message by using `<PRIVAL>` with `Facility=Kernel=0` and, say, `Priority=Informational=6`?
 
 ```shell
-lab@ubuntu-server:~$ echo "<6>forged message" | sudo tee /dev/kmsg
+lab:~$ echo "<6>forged message" | sudo tee /dev/kmsg
 <6>forged message
-lab@ubuntu-server:~$ journalctl MESSAGE="forged message" -o json-pretty --output-fields MESSAGE,PRIORITY,_TRANSPORT,SYSLOG_IDENTIFIER,SYSLOG_FACILITY
+lab:~$ journalctl MESSAGE="forged message" -o json-pretty --output-fields MESSAGE,PRIORITY,_TRANSPORT,SYSLOG_IDENTIFIER,SYSLOG_FACILITY
 {
     "MESSAGE" : "forged message",
     "PRIORITY" : "6",
@@ -50,9 +50,9 @@ lab@ubuntu-server:~$ journalctl MESSAGE="forged message" -o json-pretty --output
 For some reason that we'll find out later `SYSLOG_FACILITY` was set to 1 which means user, not kernel. Let's try to send a message with facility set to 3 (system daemon) and the same severity. `(3 * 8) + 6 = 30`.
 
 ```shell
-lab@ubuntu-server:~$ echo "<30>hello from system daemon" | sudo tee /dev/kmsg
+lab:~$ echo "<30>hello from system daemon" | sudo tee /dev/kmsg
 <30>hello from system daemon
-lab@ubuntu-server:~$ journalctl MESSAGE="hello from system daemon" -o json-pretty --output-fields MESSAGE,PRIORITY,_TRANSPORT,SYSLOG_IDENTIFIER,SYSLOG_FACILITY
+lab:~$ journalctl MESSAGE="hello from system daemon" -o json-pretty --output-fields MESSAGE,PRIORITY,_TRANSPORT,SYSLOG_IDENTIFIER,SYSLOG_FACILITY
 {
         "MESSAGE" : "hello from system daemon",
         "PRIORITY" : "6"
