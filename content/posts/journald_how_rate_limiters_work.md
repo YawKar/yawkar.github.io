@@ -8,9 +8,11 @@ tags= ["journald"]
 # There are two main options for rate limiting
 
 - `RateLimitIntervalSec`: a time span during which `journald` processes messages up to the limit
+    - default: `30s`
     - *N.B.*: `journald` uses fixed time chunks (windows), not a sliding window, that said, a chunk starts dynamically and is triggered by an incoming message
     - *N.B.*: the next time a message arrives after the last window has expired `journald` lazily emits a notice message summarizing how many messages were suppressed during that window
 - `RateLimitBurst`: how many messages can a service log to `journald` during this `RateLimitIntervalSec` window until `journald` starts to drop them
+    - default: `10'000`
     - *N.B.*: this is multiplied by a factor derived from the available free disk space
       ```shell
       Table 1. Example RateLimitBurst= rate modifications by the available disk space
@@ -64,12 +66,12 @@ lab:~$ cat <<EOF > outburst.sh && chmod +x ./outburst.sh
 > echo "spam_last: message to trigger summary"
 > EOF
 ```
-So the message stream for `interval=5` and `burst=18` will look like this:
+So the message stream for `interval=5` and `burst=5` will look like this:
 1. "spam_0: start window"
 2. sleep for 4 seconds
-3. the first burst: `spam_1`, `spam_2`, ..., `spam_18`
+3. the first burst: `spam_1`, `spam_2`, ..., `spam_5`
 4. sleep for 1 second to wait for the current window end
-5. the second burst: `spam_1`, ..., `spam_18`
+5. the second burst: `spam_1`, ..., `spam_5`
 6. sleep for 5 seconds to wait for yet another window end
 7. a message to trigger summary
 
@@ -86,12 +88,24 @@ Seems like it's somewhere near `1700M`.
 
 <br>
 
-Now let's calculate the actual burst limit. From the table no. 1 above (you can also find it in `man 5 journald.conf | grep -A15 "Table 1"`) we can see that the multiplier starts with 1 and increments by one for each power of 16 (in `M` units). It means that I need to take `log16` of `1700` and add the starting `1`, that will be the factor:<br>
+Now let's calculate the actual burst limit for our `burst=5`. From the table no. 1 above (you can also find it in `man 5 journald.conf | grep -A15 "Table 1"`) we can see that the multiplier starts with 1 and increments by one for each power of 16 (in `M` units). It means that I need to take `log16` of `1700` and add the starting `1`, that will be the factor:<br>
 ```shell
 lab:~$ echo "(l(1700)/l(16) + 1) * 5" | bc -l
 18.41414878878133013000
 ```
 Let's round it down to 18.
+
+> **\[!\] UPD:** I was slightly wrong above while trying to derive the formula from the table alone, I've done it with high precision doubles while in reality `journald` uses much more harsh integer arithmetics:<br>
+> [systemd(v255):/src/journal/journald-rate-limit.c#159-185](https://github.com/systemd/systemd/blob/v255/src/journal/journald-rate-limit.c#L159-L185)
+> ```c
+> // my 1.7G becomes 1.7*2^30 bytes, thus k = 30
+> k = log2u64(available);
+> if (k <= 20)
+>   return burst;
+> // 5 * (30 - 16) / 4 = 5 * 14 / 4 = 35 / 2 = 17
+> burst = (burst * (k-16)) / 4;
+> ```
+> So the actual burst limit `journald` will apply to us is 17, not 18.
 
 <br>
 
@@ -144,7 +158,9 @@ lab:~$ journalctl -u outburst --no-pager -o short-monotonic --no-hostname
 [  129.655882] systemd[1]: outburst.service: Deactivated successfully.
 ```
 
-As we can see in just **two** seconds (`123->124`) our service successfully burst 16 and 17 messages, that's almost twice the actual burst limit (~18).
+As we can see in just **two** seconds (`123->124`) our service successfully burst 34 messages, that's almost twice the actual burst limit (~18).
+
+> **\[!\] UPD:** in an UPD above I've already corrected myself, the actual burst limit was 17, not \~18. That means that our service has indeed burst exactly twice the actual burst limit.
 
 ## Nuance 2: a suppressed summary message can be lost
 
@@ -255,6 +271,32 @@ lab:~$ journalctl -u permanently-lost-summary.service -o short-monotonic --no-ho
 [ 4321.422707] systemd[1]: permanently-lost-summary.service: Deactivated successfully.
 ```
 Nope, no summary message. That's it.
+
+> **\[!\] UPD:** there's one more case worth highlighting when `journald` can loose suppressed summary messages much more often than the restart happens.
+> As the number of simultaneously maintained rate limit groups in `journald` is finite, it vacuums old groups which leads to lost summary messages.
+>
+> <br>
+>
+> Every time a new rate limit group needs to be created `journald` does this vacuuming:<br>
+> [systemd(v255):/src/journal/journald-rate-limit.c#143](https://github.com/systemd/systemd/blob/v255/src/journal/journald-rate-limit.c#L143)
+> ```c
+> static JournalRateLimitGroup* journal_ratelimit_group_new(JournalRateLimit *r, const char *id, usec_t interval, usec_t ts) {
+>   // omitted code...
+>   journal_ratelimit_vacuum(r, ts);
+>   LIST_PREPEND(bucket, r->buckets[g->hash % BUCKETS_MAX], g);
+>   LIST_PREPEND(lru, r->lru, g);
+> ```
+>
+> [systemd(v255):/src/journal/journald-rate-limit.c#115-123](https://github.com/systemd/systemd/blob/v255/src/journal/journald-rate-limit.c#L115-L123)<br>
+> ```c
+> static void journal_ratelimit_vacuum(JournalRateLimit *r, usec_t ts) {
+>   assert(r);
+>   /* Makes room for at least one new item, but drop all expired items too. */
+>   while (r->n_groups >= GROUPS_MAX ||
+>         (r->lru_tail && journal_ratelimit_group_expired(r->lru_tail, ts)))
+>     journal_ratelimit_group_free(r->lru_tail);
+> }
+> ```
 
 ## Nuance 3: undocumented independent priority windows
 
