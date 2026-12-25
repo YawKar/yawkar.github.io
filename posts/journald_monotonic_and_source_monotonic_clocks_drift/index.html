@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="en" prefix="og: https://ogp.me/ns#">
+<head>
+<meta charset="UTF-8" />
+<meta http-equiv="X-UA-Compatible"
+      content="IE=edge">
+<meta name="viewport"
+      content="width=device-width, initial-scale=1.0" />
+<meta name="description"
+      content="software, linux, nix, cats... what?" />
+<meta name="keywords"
+      content="yawkar, engineering, rust, linux" /> 
+
+<title>
+  [journald] &quot;Back to the Future&quot; or clock drift between `_SOURCE_MONOTONIC_TIMESTAMP` and `__MONOTONIC_TIMESTAMP` // yawkar&#x27;s blog</title>
+<meta property="og:site_name" content="yawkar&#x27;s blog"/>
+<meta property="og:title" content="yawkar&#x27;s blog | [journald] &quot;Back to the Future&quot; or clock drift between `_SOURCE_MONOTONIC_TIMESTAMP` and `__MONOTONIC_TIMESTAMP`"/>
+<meta property="og:type" content="website"/>
+<meta property="og:url" content="https://yawkar.github.io/posts/journald_monotonic_and_source_monotonic_clocks_drift/"/>
+<meta property="og:description" content="software, linux, nix, cats... what?"/>
+
+<meta name="twitter:card" content="summary_large_image"/>
+<meta name="twitter:title" content="[journald] &quot;Back to the Future&quot; or clock drift between `_SOURCE_MONOTONIC_TIMESTAMP` and `__MONOTONIC_TIMESTAMP`"/>
+<meta name="twitter:description" content="software, linux, nix, cats... what?"/>
+<link rel="alternate" type="application/atom+xml" title="yawkar&#x27;s blog" href="https://yawkar.github.io/atom.xml">
+    <meta name="color-scheme" content="light dark">
+    
+    <style>
+html{font-family:monospace;font-size:1rem;line-height:1.5;margin:auto;max-width:70ch;padding:1.5rem 1em 3em}
+img{max-width:100%}img:not([src$=".svg"]),article>div,pre{border-radius:.3rem}img[src$="#pixelate"]{image-rendering:pixelated}
+h1,h2,h3,h4,h5,h6{font-size:inherit;margin:1rem 0 1em}
+h1::before{content:'# '/''}
+h2::before{content:'## '/''}
+h3::before{content:'### '/''}
+p{text-align:justify}p,ul,ol,.g,article>footer,article>header{margin:0 0 0.2em}
+pre,blockquote{padding:0.5rem;margin:0 0 0.2rem}
+pre{
+    overflow-x:auto;
+    scrollbar-width: thin;
+    scrollbar-gutter: stable;
+}
+@media (hover: hover) {
+  pre {
+    overflow-x: hidden;
+  }
+
+  pre:hover {
+    overflow-x: auto;
+  }
+}
+pre code{background:0!important}
+blockquote{border-left:3px solid}blockquote>*:last-child{margin-bottom:0}
+article>img,article>p>img,article>div{display:block;margin-bottom:1.5rem;width:100%}
+.yt{aspect-ratio:16/9;width:100%;overflow:hidden}.yt iframe{width:100%;height:100%;border:0}
+.s{font-size:.85rem}
+.theme{display:inline-block;width:1.5rem;height:1.5rem}.theme img,.theme svg{width:100%;height:100%}
+html.lt .theme img:first-child,html.lt .theme svg:first-child,html.dk .theme img:last-child,html.dk .theme svg:last-child{display:none}
+header>div{margin-bottom:1.5rem}footer{margin-top:1.5rem}body>footer{display:flex;justify-content:space-between;flex-wrap:wrap;gap:.5rem}
+body>footer img,body>footer svg{width:1em;height:1em;vertical-align:middle}
+.tags{padding:.5rem 0 0 0}.tags li{display:inline}.tags li+li::before{content:' · '}
+nav{display:flex;gap:.5rem;margin:1.5rem 0}nav a{flex:1;display:flex;flex-direction:column;align-items:center;overflow:hidden;font-weight:bold}nav img,nav svg{width:2rem;height:2rem;margin-bottom:.25rem}nav a .s{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(7rem,1fr));gap:.5rem}.g a{aspect-ratio:1;display:flex;align-items:center;justify-content:center}.g img{object-fit:contain;max-height:100%;max-width:100%}
+.p{list-style:none;padding:0}.p ul{margin:0}.p>li{display:flex;gap:1rem;margin-bottom:1rem}.p time{display:flex;flex-direction:column;align-items:center;min-width:3rem;margin:.25rem 0}.p time span:first-child{font-size:1.5em;line-height:1}
+ul, ol {
+  list-style: none;
+  padding-left: 0;
+}
+
+ol {
+  counter-reset: list-item; /* Starts the custom numbering */
+}
+
+/* Shared layout for all list items */
+ul li, ol li {
+  position: relative;
+  padding-left: 1.5em; /* Gives enough room for both dashes and numbers */
+}
+
+/* Unordered list dashes */
+ul li::before {
+  content: "-";
+  position: absolute;
+  left: 0;
+}
+
+/* Ordered list numbers */
+ol li {
+  counter-increment: list-item;
+}
+
+ol li::before {
+  content: counter(list-item) ".";
+  position: absolute;
+  left: 0;
+}
+.lb{position:fixed;inset:0;background:#000d;display:flex;align-items:center;justify-content:center;z-index:999;cursor:pointer}.lb img{max-width:95vw;max-height:95vh}
+@media(max-width:30em){html{font-size:.9rem}header .desc{display:none}}
+.footnote-definition{font-size:.85rem;margin:0 0 .5em;display:flex;gap:.5em}.footnote-definition-label{min-width:1.5em}.footnote-definition p{margin:0}.footnote-reference{margin:0 .15em}
+html.lt{background:oklch(.96 .08 97);--tc:#f5e6b3;color:#000}
+html.lt a{color:oklch(.53 .24 258)}
+html.lt a:visited{color:oklch(.48 .24 291)}
+html.lt a.active,html.lt a:active,html.lt a:hover{color:oklch(.53 .27 325)}
+html.lt p,html.lt ul,html.lt ol,html.lt .desc{color:oklch(.4 .11 59)}
+html.lt blockquote,html.lt pre,html.lt code,html.lt article>img,html.lt article>p>img,html.lt .g img{background:oklch(.94 .1 93)!important}
+html.lt ::selection{background:#36c;color:#fff}html.lt .giallo{color-scheme:light!important}
+html.dk{background:#000;--tc:#000;color:#fff}
+html.dk a{color:oklch(.87 .24 166)}
+html.dk a:visited{color:oklch(.79 .13 297)}
+html.dk a.active,html.dk a:active,html.dk a:hover{color:oklch(.76 .25 345)}
+html.dk p,html.dk ul,html.dk ol,html.dk .desc{color:oklch(.92 .15 95)}
+html.dk img[src$=".svg"],html.dk nav svg,html.dk .theme svg,html.dk footer svg{filter:invert(1)}
+html.dk blockquote,html.dk pre,html.dk code,html.dk article>img,html.dk article>p>img,html.dk .g img{background:#222!important}
+html.dk ::selection{background:#fc0;color:#000}html.dk .giallo{color-scheme:dark!important}
+a.active,a:active,a:hover{text-decoration-style:wavy}
+.tags a{text-decoration-style:dotted}
+hr{border:0;border-top:1px dashed;clear:both;margin-bottom:1.5rem}
+@media print{*{color:#000!important;filter:none!important}html[class][class] *{background:none!important}html{font-size:.8rem;max-width:none;padding:0;background:#fff!important}.theme{display:none}img,pre{break-inside:avoid}}
+    </style>
+    <meta name="theme-color" id="tc"><script>(function(){var m=matchMedia('(prefers-color-scheme:dark)'),t=localStorage.theme,h=document.documentElement,c=document.getElementById('tc');t=t=='dk'||t=='lt'?t:m.matches?'dk':'lt';localStorage.theme=t;h.className=t;function u(){c.content=getComputedStyle(h).getPropertyValue('--tc')}u();window.zb=function(){t=t==='dk'?'lt':'dk';localStorage.theme=t;h.className=t;u()}})()</script>
+    
+</head>
+<body>
+    
+    <header>
+        <div class="s" style="display:flex;justify-content:space-between;align-items:center">
+            <span><strong>yawkar&#x27;s blog</strong><span class="desc"> · software, linux, nix, cats... what?</span></span>
+            <a href="#" onclick="zb();return false" class="theme" aria-label="Toggle theme" title="Toggle theme"><img src="/icons/light.svg" alt="Light mode"><img src="/icons/asleep.svg" alt="Dark mode"></a>
+        </div>
+        <hr>
+        <nav>
+            <a href="https://yawkar.github.io/" aria-label="Home"><img src="/icons/home.svg" alt=""><span class="s">Home</span></a>
+            <a href="https://yawkar.github.io/posts/" aria-label="Posts" class="active" aria-current="page"><img src="/icons/chat.svg" alt=""><span class="s">Posts</span></a>
+            <a href="https://yawkar.github.io/gallery/" aria-label="Gallery"><img src="/icons/color-palette.svg" alt=""><span class="s">Gallery</span></a>
+            <a href="https://yawkar.github.io/tags/" aria-label="Tags"><img src="/icons/idea.svg" alt=""><span class="s">Tags</span></a>
+            <a href="https://yawkar.github.io/search/" aria-label="Search"><img src="/icons/search.svg" alt=""><span class="s">Search</span></a>
+            </nav>
+    </header>
+    <hr>
+    <main>
+    
+<article>
+  <header>
+    <h1>[journald] &quot;Back to the Future&quot; or clock drift between `_SOURCE_MONOTONIC_TIMESTAMP` and `__MONOTONIC_TIMESTAMP`</h1>
+    <time class="s" datetime="2026-12-17">17 Dec 2026</time>
+  </header>
+  
+  <h1 id="Intro">Intro</h1>
+<p>In my recent experiments with <code>journald</code> I've stumbled upon an interesting case. When I sent a message through <code>/dev/kmsg</code> and then read it through <code>journalctl</code> it showed that kernel's <code>_SOURCE_MONOTONIC_TIMESTAMP</code> was ahead of <code>journald</code>'s <code>__MONOTONIC_TIMESTAMP</code> which approximates the time of the write made.</p>
+<pre class="giallo" style="color-scheme: light dark; color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);"><code data-lang="shellscript"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">lab:~$</span><span style="color: light-dark(#032F62, #9ECBFF);"> man</span><span style="color: light-dark(#032F62, #9ECBFF);"> systemd.journal-fields</span><span style="color: light-dark(#D73A49, #F97583);"> |</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">&gt;</span><span style="color: light-dark(#6F42C1, #B392F0);"> grep</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">A3</span><span style="color: light-dark(#032F62, #9ECBFF);"> __MONOTONIC_TIMESTAMP=</span><span style="color: light-dark(#D73A49, #F97583);"> |</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">&gt;</span><span style="color: light-dark(#6F42C1, #B392F0);"> tr</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">s</span><span style="color: light-dark(#032F62, #9ECBFF);"> &#39;</span><span style="color: light-dark(#032F62, #9ECBFF);"> &#39;</span></span>
+<span class="giallo-l"><span> __MONOTONIC_TIMESTAMP</span><span style="color: light-dark(#D73A49, #F97583);">=</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);"> The</span><span style="color: light-dark(#032F62, #9ECBFF);"> monotonic</span><span style="color: light-dark(#032F62, #9ECBFF);"> time</span><span> (CLOCK_MONOTONIC</span><span>) at the point in </span><span style="color: light-dark(#D73A49, #F97583);">time</span><span> the entry was received by the journal in</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);"> microseconds,</span><span style="color: light-dark(#032F62, #9ECBFF);"> formatted</span><span style="color: light-dark(#032F62, #9ECBFF);"> as</span><span style="color: light-dark(#032F62, #9ECBFF);"> a</span><span style="color: light-dark(#032F62, #9ECBFF);"> decimal</span><span style="color: light-dark(#032F62, #9ECBFF);"> string.</span><span style="color: light-dark(#032F62, #9ECBFF);"> To</span><span style="color: light-dark(#032F62, #9ECBFF);"> be</span><span style="color: light-dark(#032F62, #9ECBFF);"> useful</span><span style="color: light-dark(#032F62, #9ECBFF);"> as</span><span style="color: light-dark(#032F62, #9ECBFF);"> an</span><span style="color: light-dark(#032F62, #9ECBFF);"> address</span><span style="color: light-dark(#032F62, #9ECBFF);"> for</span><span style="color: light-dark(#032F62, #9ECBFF);"> the</span><span style="color: light-dark(#032F62, #9ECBFF);"> entry,</span><span style="color: light-dark(#032F62, #9ECBFF);"> this</span><span style="color: light-dark(#032F62, #9ECBFF);"> should</span><span style="color: light-dark(#032F62, #9ECBFF);"> be</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);"> combined</span><span style="color: light-dark(#032F62, #9ECBFF);"> with</span><span style="color: light-dark(#032F62, #9ECBFF);"> the</span><span style="color: light-dark(#032F62, #9ECBFF);"> boot</span><span style="color: light-dark(#032F62, #9ECBFF);"> ID</span><span style="color: light-dark(#032F62, #9ECBFF);"> in</span><span style="color: light-dark(#032F62, #9ECBFF);"> &quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">_BOOT_ID=</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">.</span></span></code></pre><h1 id="Setup">Setup</h1>
+<p>Here's the setup (I'll use <code>LOG_USER(1)</code> facility with <code>Informational(6)</code> severity, thus <code>1*8 + 6 = 14</code> as <code>&lt;PRIVAL&gt;</code>):</p>
+<pre class="giallo" style="color-scheme: light dark; color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);"><code data-lang="shellscript"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">lab:~$</span><span style="color: light-dark(#032F62, #9ECBFF);"> cat</span><span style="color: light-dark(#D73A49, #F97583);"> &lt;&lt;</span><span style="color: light-dark(#032F62, #9ECBFF);">EOF</span><span style="color: light-dark(#D73A49, #F97583);"> &gt;</span><span style="color: light-dark(#032F62, #9ECBFF);"> the_line</span></span>
+<span class="giallo-l"><span style="color: light-dark(#032F62, #9ECBFF);">&gt; &lt;14&gt;</span><span style="color: light-dark(#005CC5, #79B8FF);">\</span></span>
+<span class="giallo-l"><span style="color: light-dark(#032F62, #9ECBFF);">&gt; when this baby hits 88 miles per hour </span><span style="color: light-dark(#005CC5, #79B8FF);">\</span></span>
+<span class="giallo-l"><span style="color: light-dark(#032F62, #9ECBFF);">&gt; you&#39;re gonna see some serious shit.</span></span>
+<span class="giallo-l"><span style="color: light-dark(#032F62, #9ECBFF);">&gt; EOF</span></span></code></pre><pre class="giallo" style="color-scheme: light dark; color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);"><code data-lang="shellscript"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">lab:~$</span><span style="color: light-dark(#032F62, #9ECBFF);"> sudo</span><span style="color: light-dark(#032F62, #9ECBFF);"> cp</span><span style="color: light-dark(#032F62, #9ECBFF);"> the_line</span><span style="color: light-dark(#032F62, #9ECBFF);"> /dev/kmsg</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">lab:~$</span><span style="color: light-dark(#032F62, #9ECBFF);"> journalctl</span><span style="color: light-dark(#032F62, #9ECBFF);"> _TRANSPORT=kernel</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">o</span><span style="color: light-dark(#032F62, #9ECBFF);"> json</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">n</span><span style="color: light-dark(#005CC5, #79B8FF);"> 1</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">r</span><span style="color: light-dark(#D73A49, #F97583);"> |</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">&gt;</span><span style="color: light-dark(#6F42C1, #B392F0);"> jq</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">S</span></span>
+<span class="giallo-l"><span>{</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">  &quot;</span><span style="color: light-dark(#6F42C1, #B392F0);">MESSAGE</span><span style="color: light-dark(#6F42C1, #B392F0);">&quot;</span><span style="color: light-dark(#005CC5, #79B8FF);">:</span><span style="color: light-dark(#032F62, #9ECBFF);"> &quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">when this baby hits 88 miles per hour you&#39;re gonna see some serious shit.</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">,</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">  &quot;</span><span style="color: light-dark(#6F42C1, #B392F0);">PRIORITY</span><span style="color: light-dark(#6F42C1, #B392F0);">&quot;</span><span style="color: light-dark(#005CC5, #79B8FF);">:</span><span style="color: light-dark(#032F62, #9ECBFF);"> &quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">6</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">,</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">  &quot;</span><span style="color: light-dark(#6F42C1, #B392F0);">SYSLOG_FACILITY</span><span style="color: light-dark(#6F42C1, #B392F0);">&quot;</span><span style="color: light-dark(#005CC5, #79B8FF);">:</span><span style="color: light-dark(#032F62, #9ECBFF);"> &quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">1</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">,</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">  &quot;</span><span style="color: light-dark(#6F42C1, #B392F0);">_BOOT_ID</span><span style="color: light-dark(#6F42C1, #B392F0);">&quot;</span><span style="color: light-dark(#005CC5, #79B8FF);">:</span><span style="color: light-dark(#032F62, #9ECBFF);"> &quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">e409ec0af2a74664a9ddef38abf4dc63</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">,</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">  &quot;</span><span style="color: light-dark(#6F42C1, #B392F0);">_HOSTNAME</span><span style="color: light-dark(#6F42C1, #B392F0);">&quot;</span><span style="color: light-dark(#005CC5, #79B8FF);">:</span><span style="color: light-dark(#032F62, #9ECBFF);"> &quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">ubuntu-server</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">,</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">  &quot;</span><span style="color: light-dark(#6F42C1, #B392F0);">_MACHINE_ID</span><span style="color: light-dark(#6F42C1, #B392F0);">&quot;</span><span style="color: light-dark(#005CC5, #79B8FF);">:</span><span style="color: light-dark(#032F62, #9ECBFF);"> &quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">60486b2cf8084d4abc00dfcb1f99ffa6</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">,</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">  &quot;</span><span style="color: light-dark(#6F42C1, #B392F0);">_RUNTIME_SCOPE</span><span style="color: light-dark(#6F42C1, #B392F0);">&quot;</span><span style="color: light-dark(#005CC5, #79B8FF);">:</span><span style="color: light-dark(#032F62, #9ECBFF);"> &quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">system</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">,</span></span>
+<span class="giallo-l" style="background-color: light-dark(#F6F8FA, #2B3036);"><span style="color: light-dark(#6F42C1, #B392F0);">  &quot;</span><span style="color: light-dark(#6F42C1, #B392F0);">_SOURCE_MONOTONIC_TIMESTAMP</span><span style="color: light-dark(#6F42C1, #B392F0);">&quot;</span><span style="color: light-dark(#005CC5, #79B8FF);">:</span><span style="color: light-dark(#032F62, #9ECBFF);"> &quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">2542963849</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">,</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">  &quot;</span><span style="color: light-dark(#6F42C1, #B392F0);">_TRANSPORT</span><span style="color: light-dark(#6F42C1, #B392F0);">&quot;</span><span style="color: light-dark(#005CC5, #79B8FF);">:</span><span style="color: light-dark(#032F62, #9ECBFF);"> &quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">kernel</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">,</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">  &quot;</span><span style="color: light-dark(#6F42C1, #B392F0);">__CURSOR</span><span style="color: light-dark(#6F42C1, #B392F0);">&quot;</span><span style="color: light-dark(#005CC5, #79B8FF);">:</span><span style="color: light-dark(#032F62, #9ECBFF);"> &quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">s=8aa55f97ac6e4c00bc0fd3134cd125e0;i=6ac1;b=e409ec0af2a74664a9ddef38abf4dc63;m=978f5e39;t=662d379295a5e;x=459238db1df32387</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">,</span></span>
+<span class="giallo-l" style="background-color: light-dark(#F6F8FA, #2B3036);"><span style="color: light-dark(#6F42C1, #B392F0);">  &quot;</span><span style="color: light-dark(#6F42C1, #B392F0);">__MONOTONIC_TIMESTAMP</span><span style="color: light-dark(#6F42C1, #B392F0);">&quot;</span><span style="color: light-dark(#005CC5, #79B8FF);">:</span><span style="color: light-dark(#032F62, #9ECBFF);"> &quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">2542755385</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">,</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">  &quot;</span><span style="color: light-dark(#6F42C1, #B392F0);">__REALTIME_TIMESTAMP</span><span style="color: light-dark(#6F42C1, #B392F0);">&quot;</span><span style="color: light-dark(#005CC5, #79B8FF);">:</span><span style="color: light-dark(#032F62, #9ECBFF);"> &quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">1797510270638686</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">,</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">  &quot;</span><span style="color: light-dark(#6F42C1, #B392F0);">__SEQNUM</span><span style="color: light-dark(#6F42C1, #B392F0);">&quot;</span><span style="color: light-dark(#005CC5, #79B8FF);">:</span><span style="color: light-dark(#032F62, #9ECBFF);"> &quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">27329</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">,</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">  &quot;</span><span style="color: light-dark(#6F42C1, #B392F0);">__SEQNUM_ID</span><span style="color: light-dark(#6F42C1, #B392F0);">&quot;</span><span style="color: light-dark(#005CC5, #79B8FF);">:</span><span style="color: light-dark(#032F62, #9ECBFF);"> &quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">8aa55f97ac6e4c00bc0fd3134cd125e0</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span></span>
+<span class="giallo-l"><span>}</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">lab:~$</span><span style="color: light-dark(#032F62, #9ECBFF);"> journalctl</span><span style="color: light-dark(#032F62, #9ECBFF);"> _TRANSPORT=kernel</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">o</span><span style="color: light-dark(#032F62, #9ECBFF);"> json</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">n</span><span style="color: light-dark(#005CC5, #79B8FF);"> 1</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">r</span><span style="color: light-dark(#D73A49, #F97583);"> |</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">&gt;</span><span style="color: light-dark(#6F42C1, #B392F0);"> jq</span><span style="color: light-dark(#032F62, #9ECBFF);"> &#39;</span><span style="color: light-dark(#032F62, #9ECBFF);">(._SOURCE_MONOTONIC_TIMESTAMP | tonumber) - (.__MONOTONIC_TIMESTAMP | tonumber)</span><span style="color: light-dark(#032F62, #9ECBFF);">&#39;</span></span>
+<span class="giallo-l" style="background-color: light-dark(#F6F8FA, #2B3036);"><span style="color: light-dark(#6F42C1, #B392F0);">208464</span></span></code></pre>
+<p><code>journald</code>'s write timestamp is <code>~208</code> milliseconds behind the kernel's devkmsg emit timestamp.
+Isn't it interesting?</p>
+<p>Let's see which clocks does the kernel and the <code>journald</code> use for these timestamps.</p>
+<h1 id="journald"><code>journald</code></h1>
+<p><strong>Question: what does <code>journald</code> use to set <code>__MONOTONIC_TIMESTAMP</code> of an entry?</strong></p>
+<p>Call chain to when <code>journald</code> sets the kernel's <code>_SOURCE_MONOTONIC_TIMESTAMP</code>:</p>
+<ul>
+<li><code>journald</code> parses the <code>_SOURCE_MONOTONIC_TIMESTAMP</code> <a rel="external" href="https://github.com/systemd/systemd/blob/v255/src/journal/journald-kmsg.c#L173">systemd(v255):/src/journal/journald-kmsg.c#L173</a> from the kernel message header</li>
+<li>then it sets it  <a rel="external" href="https://github.com/systemd/systemd/blob/v255/src/journal/journald-kmsg.c#L256-L257">systemd(v255):/src/journal/journald-kmsg.c#L256-L257</a></li>
+</ul>
+<p>Call chain to when <code>journald</code> stores its own <code>__MONOTONIC_TIMESTAMP</code>:</p>
+<ul>
+<li>then it goes to <code>server_dispatch_message()</code> <a rel="external" href="https://github.com/systemd/systemd/blob/v255/src/journal/journald-server.c#L1208">systemd(v255):/src/journal/journald-server.c#L1208</a></li>
+<li>which goes to <code>server_dispatch_message_real()</code> <a rel="external" href="https://github.com/systemd/systemd/blob/v255/src/journal/journald-server.c#L1032">systemd(v255):/src/journal/journald-server.c#L1032</a></li>
+<li>and then <code>server_write_to_journal()</code> <a rel="external" href="https://github.com/systemd/systemd/blob/v255/src/journal/journald-server.c#L897">systemd(v255):/src/journal/journald-server.c#L897</a></li>
+<li>where it creates <code>struct dual_timestamp ts;</code> <a rel="external" href="https://github.com/systemd/systemd/blob/v255/src/journal/journald-server.c#L905">systemd(v255):/src/journal/journald-server.c#L905</a></li>
+<li>and populates it <code>sd_event_now(s-&gt;event, CLOCK_MONOTONIC, &amp;ts.monotonic)</code> <a rel="external" href="https://github.com/systemd/systemd/blob/v255/src/journal/journald-server.c#L917">systemd(v255):/src/journal/journald-server.c#L917</a></li>
+<li><strong>the function we need to investigate is:</strong> <code>sd_event_now</code> <a rel="external" href="https://github.com/systemd/systemd/blob/v255/src/libsystemd/sd-event/sd-event.c#L4940-L4957">systemd(v255):/src/libsystemd/sd-event/sd-event.c#L4940-L4957</a></li>
+<li>then <code>journal_file_append_entry</code> <a rel="external" href="https://github.com/systemd/systemd/blob/v255/src/libsystemd/sd-journal/journal-file.c#L2500">systemd(v255):/src/libsystemd/sd-journal/journal-file.c#L2500</a></li>
+<li><code>journal_file_append_entry_internal</code> <a rel="external" href="https://github.com/systemd/systemd/blob/v255/src/libsystemd/sd-journal/journal-file.c#L2285">systemd(v255):/src/libsystemd/sd-journal/journal-file.c#L2285</a></li>
+<li><code>o-&gt;entry.monotonic = htole64(ts-&gt;monotonic);</code> <a rel="external" href="https://github.com/systemd/systemd/blob/v255/src/libsystemd/sd-journal/journal-file.c#L2366">systemd(v255):/src/libsystemd/sd-journal/journal-file.c#L2366</a></li>
+<li>and then it's written in a compact way.</li>
+</ul>
+<p>In journalctl it's used like so:</p>
+<ul>
+<li><code>r = sd_journal_get_monotonic_usec(j, &amp;monotonic, &amp;journal_boot_id);</code> <a rel="external" href="https://github.com/systemd/systemd/blob/v255/src/shared/logs-show.c#L818">systemd(v255):/src/shared/logs-show.c#L818</a></li>
+<li>where it reads it <code>uint64_t t = le64toh(o-&gt;entry.monotonic);</code> <a rel="external" href="https://github.com/systemd/systemd/blob/v255/src/libsystemd/sd-journal/sd-journal.c#L2542">systemd(v255):/src/libsystemd/sd-journal/sd-journal.c#L2542</a>.</li>
+</ul>
+<p><strong>But the main thing</strong> is <code>sd_event_now(s-&gt;event, CLOCK_MONOTONIC, &amp;ts.monotonic)</code> that uses either the event's cached monotonic timestamp or gets a new one from <code>now(clock /*CLOCK_MONOTONIC*/)</code> <a rel="external" href="https://github.com/systemd/systemd/blob/v255/src/basic/time-util.c#L51-L57">systemd(v255):/src/basic/time-util.c#L51-L57</a> which uses <code>clock_gettime(clock_id /*CLOCK_MONOTONIC*/, &amp;ts)</code> from <code>libc</code>.</p>
+<p>And <code>man 2 clock_gettime</code> shows us:</p>
+<pre class="giallo" style="color-scheme: light dark; color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);"><code data-lang="shellscript"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">lab:~$</span><span style="color: light-dark(#032F62, #9ECBFF);"> man</span><span style="color: light-dark(#005CC5, #79B8FF);"> 2</span><span style="color: light-dark(#032F62, #9ECBFF);"> clock_gettime</span><span style="color: light-dark(#D73A49, #F97583);">  |</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">&gt;</span><span style="color: light-dark(#6F42C1, #B392F0);"> grep</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">A10</span><span style="color: light-dark(#032F62, #9ECBFF);"> CLOCK_MONOTONIC</span><span>$</span><span style="color: light-dark(#D73A49, #F97583);"> |</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">&gt;</span><span style="color: light-dark(#6F42C1, #B392F0);"> tr</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">s</span><span style="color: light-dark(#032F62, #9ECBFF);"> &#39;</span><span style="color: light-dark(#032F62, #9ECBFF);"> &#39;</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);"> CLOCK_MONOTONIC</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);"> A</span><span style="color: light-dark(#032F62, #9ECBFF);"> nonsettable</span><span style="color: light-dark(#032F62, #9ECBFF);"> system-wide</span><span style="color: light-dark(#032F62, #9ECBFF);"> clock</span><span style="color: light-dark(#032F62, #9ECBFF);"> that</span><span style="color: light-dark(#032F62, #9ECBFF);"> represents</span><span style="color: light-dark(#032F62, #9ECBFF);"> monotonic</span><span style="color: light-dark(#032F62, #9ECBFF);"> time</span><span style="color: light-dark(#032F62, #9ECBFF);"> since—as</span><span style="color: light-dark(#032F62, #9ECBFF);"> described</span><span style="color: light-dark(#032F62, #9ECBFF);"> by</span><span style="color: light-dark(#032F62, #9ECBFF);"> POSIX—</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">some un‐</span></span>
+<span class="giallo-l"><span style="color: light-dark(#032F62, #9ECBFF);"> specified point in the past</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">.</span><span style="color: light-dark(#032F62, #9ECBFF);"> On</span><span style="color: light-dark(#032F62, #9ECBFF);"> Linux,</span><span style="color: light-dark(#032F62, #9ECBFF);"> that</span><span style="color: light-dark(#032F62, #9ECBFF);"> point</span><span style="color: light-dark(#032F62, #9ECBFF);"> corresponds</span><span style="color: light-dark(#032F62, #9ECBFF);"> to</span><span style="color: light-dark(#032F62, #9ECBFF);"> the</span><span style="color: light-dark(#032F62, #9ECBFF);"> number</span><span style="color: light-dark(#032F62, #9ECBFF);"> of</span><span style="color: light-dark(#032F62, #9ECBFF);"> seconds</span><span style="color: light-dark(#032F62, #9ECBFF);"> that</span><span style="color: light-dark(#032F62, #9ECBFF);"> the</span><span style="color: light-dark(#032F62, #9ECBFF);"> sys‐</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);"> tem</span><span style="color: light-dark(#032F62, #9ECBFF);"> has</span><span style="color: light-dark(#032F62, #9ECBFF);"> been</span><span style="color: light-dark(#032F62, #9ECBFF);"> running</span><span style="color: light-dark(#032F62, #9ECBFF);"> since</span><span style="color: light-dark(#032F62, #9ECBFF);"> it</span><span style="color: light-dark(#032F62, #9ECBFF);"> was</span><span style="color: light-dark(#032F62, #9ECBFF);"> booted.</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);"> The</span><span style="color: light-dark(#032F62, #9ECBFF);"> CLOCK_MONOTONIC</span><span style="color: light-dark(#032F62, #9ECBFF);"> clock</span><span style="color: light-dark(#032F62, #9ECBFF);"> is</span><span style="color: light-dark(#032F62, #9ECBFF);"> not</span><span style="color: light-dark(#032F62, #9ECBFF);"> affected</span><span style="color: light-dark(#032F62, #9ECBFF);"> by</span><span style="color: light-dark(#032F62, #9ECBFF);"> discontinuous</span><span style="color: light-dark(#032F62, #9ECBFF);"> jumps</span><span style="color: light-dark(#032F62, #9ECBFF);"> in</span><span style="color: light-dark(#032F62, #9ECBFF);"> the</span><span style="color: light-dark(#032F62, #9ECBFF);"> system</span><span style="color: light-dark(#032F62, #9ECBFF);"> time</span><span> (e.g.,</span><span style="color: light-dark(#032F62, #9ECBFF);"> if</span><span style="color: light-dark(#032F62, #9ECBFF);"> the</span><span style="color: light-dark(#032F62, #9ECBFF);"> sys‐</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);"> tem</span><span style="color: light-dark(#032F62, #9ECBFF);"> administrator</span><span style="color: light-dark(#032F62, #9ECBFF);"> manually</span><span style="color: light-dark(#032F62, #9ECBFF);"> changes</span><span style="color: light-dark(#032F62, #9ECBFF);"> the</span><span style="color: light-dark(#032F62, #9ECBFF);"> clock</span><span>), but is affected by frequency adjustments. This clock</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);"> does</span><span style="color: light-dark(#032F62, #9ECBFF);"> not</span><span style="color: light-dark(#032F62, #9ECBFF);"> count</span><span style="color: light-dark(#032F62, #9ECBFF);"> time</span><span style="color: light-dark(#032F62, #9ECBFF);"> that</span><span style="color: light-dark(#032F62, #9ECBFF);"> the</span><span style="color: light-dark(#032F62, #9ECBFF);"> system</span><span style="color: light-dark(#032F62, #9ECBFF);"> is</span><span style="color: light-dark(#032F62, #9ECBFF);"> suspended.</span><span style="color: light-dark(#032F62, #9ECBFF);"> All</span><span style="color: light-dark(#032F62, #9ECBFF);"> CLOCK_MONOTONIC</span><span style="color: light-dark(#032F62, #9ECBFF);"> variants</span><span style="color: light-dark(#032F62, #9ECBFF);"> guarantee</span><span style="color: light-dark(#032F62, #9ECBFF);"> that</span><span style="color: light-dark(#032F62, #9ECBFF);"> the</span><span style="color: light-dark(#032F62, #9ECBFF);"> time</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);"> returned</span><span style="color: light-dark(#032F62, #9ECBFF);"> by</span><span style="color: light-dark(#032F62, #9ECBFF);"> consecutive</span><span style="color: light-dark(#032F62, #9ECBFF);"> calls</span><span style="color: light-dark(#032F62, #9ECBFF);"> will</span><span style="color: light-dark(#032F62, #9ECBFF);"> not</span><span style="color: light-dark(#032F62, #9ECBFF);"> go</span><span style="color: light-dark(#032F62, #9ECBFF);"> backwards,</span><span style="color: light-dark(#032F62, #9ECBFF);"> but</span><span style="color: light-dark(#032F62, #9ECBFF);"> successive</span><span style="color: light-dark(#032F62, #9ECBFF);"> calls</span><span style="color: light-dark(#032F62, #9ECBFF);"> may—depending</span><span style="color: light-dark(#032F62, #9ECBFF);"> on</span><span style="color: light-dark(#032F62, #9ECBFF);"> the</span><span style="color: light-dark(#032F62, #9ECBFF);"> archi‐</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);"> tecture—return</span><span style="color: light-dark(#032F62, #9ECBFF);"> identical</span><span> (not-increased</span><span>) </span><span style="color: light-dark(#D73A49, #F97583);">time</span><span> values.</span></span></code></pre>
+<p>Frome the source code of <code>glibc</code> (<em>I simplified it a bit</em>) we can see the following:<br>
+<a rel="external" href="https://sourceware.org/git/?p=glibc.git;a=blob;f=sysdeps/unix/sysv/linux/clock_gettime.c;h=f10a289f791b00b9d333750f6b861b14d674800a;hb=refs/heads/release/2.39/master">glibc(2.39):/sysdeps/unix/sysv/linux/clock_gettime.c</a></p>
+<pre class="giallo" style="color-scheme: light dark; color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);"><code data-lang="c"><span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">/*</span><span style="color: light-dark(#6A737D, #6A737D);"> Get current value of CLOCK and store it in TP.  </span><span style="color: light-dark(#6A737D, #6A737D);">*/</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">int</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">__clock_gettime64</span><span> (</span><span style="color: light-dark(#005CC5, #79B8FF);">clockid_t</span><span style="color: light-dark(#E36209, #FFAB70);"> clock_id</span><span>,</span><span style="color: light-dark(#D73A49, #F97583);"> struct</span><span> __timespec64 </span><span style="color: light-dark(#D73A49, #F97583);">*</span><span style="color: light-dark(#E36209, #FFAB70);">tp</span><span>)</span></span>
+<span class="giallo-l"><span>{</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">  int</span><span> r</span><span>;</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">  //</span><span style="color: light-dark(#6A737D, #6A737D);"> 👀 if the kernel exposed dl_vdso_clock_gettime64 function pointer</span></span>
+<span class="giallo-l" style="background-color: light-dark(#F6F8FA, #2B3036);"><span style="color: light-dark(#D73A49, #F97583);">  int</span><span> (</span><span style="color: light-dark(#D73A49, #F97583);">*</span><span>vdso_time64</span><span>)</span><span> (</span><span style="color: light-dark(#005CC5, #79B8FF);">clockid_t</span><span> clock_id</span><span>,</span><span style="color: light-dark(#D73A49, #F97583);"> struct</span><span> __timespec64 </span><span style="color: light-dark(#D73A49, #F97583);">*</span><span>tp</span><span>)</span></span>
+<span class="giallo-l" style="background-color: light-dark(#F6F8FA, #2B3036);"><span style="color: light-dark(#D73A49, #F97583);">    =</span><span style="color: light-dark(#6F42C1, #B392F0);"> GLRO</span><span>(</span><span>dl_vdso_clock_gettime64</span><span>)</span><span>;</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">  if</span><span> (</span><span>vdso_time64 </span><span style="color: light-dark(#D73A49, #F97583);">!=</span><span style="color: light-dark(#005CC5, #79B8FF);"> NULL</span><span>)</span></span>
+<span class="giallo-l"><span>  {</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">    //</span><span style="color: light-dark(#6A737D, #6A737D);"> 👀 we use it!</span></span>
+<span class="giallo-l" style="background-color: light-dark(#F6F8FA, #2B3036);"><span>    r </span><span style="color: light-dark(#D73A49, #F97583);">=</span><span style="color: light-dark(#6F42C1, #B392F0);"> INTERNAL_VSYSCALL_CALL</span><span> (</span><span>vdso_time64</span><span>,</span><span style="color: light-dark(#005CC5, #79B8FF);"> 2</span><span>,</span><span> clock_id</span><span>,</span><span> tp</span><span>)</span><span>;</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">    if</span><span> (</span><span>r </span><span style="color: light-dark(#D73A49, #F97583);">==</span><span style="color: light-dark(#005CC5, #79B8FF);"> 0</span><span>)</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">      return</span><span style="color: light-dark(#005CC5, #79B8FF);"> 0</span><span>;</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">    return</span><span style="color: light-dark(#6F42C1, #B392F0);"> INLINE_SYSCALL_ERROR_RETURN_VALUE</span><span> (</span><span style="color: light-dark(#D73A49, #F97583);">-</span><span>r</span><span>)</span><span>;</span></span>
+<span class="giallo-l"><span>  }</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">  //</span><span style="color: light-dark(#6A737D, #6A737D);"> 👀 otherwise fallback to an honest syscall</span></span>
+<span class="giallo-l" style="background-color: light-dark(#F6F8FA, #2B3036);"><span>  r </span><span style="color: light-dark(#D73A49, #F97583);">=</span><span style="color: light-dark(#6F42C1, #B392F0);"> INTERNAL_SYSCALL_CALL</span><span> (</span><span>clock_gettime64</span><span>,</span><span> clock_id</span><span>,</span><span> tp</span><span>)</span><span>;</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">  if</span><span> (</span><span>r </span><span style="color: light-dark(#D73A49, #F97583);">==</span><span style="color: light-dark(#005CC5, #79B8FF);"> 0</span><span>)</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">    return</span><span style="color: light-dark(#005CC5, #79B8FF);"> 0</span><span>;</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">  if</span><span> (</span><span>r </span><span style="color: light-dark(#D73A49, #F97583);">!=</span><span style="color: light-dark(#D73A49, #F97583);"> -</span><span>ENOSYS</span><span>)</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">    return</span><span style="color: light-dark(#6F42C1, #B392F0);"> INLINE_SYSCALL_ERROR_RETURN_VALUE</span><span> (</span><span style="color: light-dark(#D73A49, #F97583);">-</span><span>r</span><span>)</span><span>;</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">  return</span><span style="color: light-dark(#6F42C1, #B392F0);"> INLINE_SYSCALL_ERROR_RETURN_VALUE</span><span> (</span><span style="color: light-dark(#D73A49, #F97583);">-</span><span>r</span><span>)</span><span>;</span></span>
+<span class="giallo-l"><span>}</span></span></code></pre>
+<p>vDSO (virtual dynamic shared object) is an optimization that allows userspace to use fast variants of some syscalls (with fallback to them otherwise) that don't require context switching to the kernel. More about it: <code>man 7 vdso</code>.</p>
+<p>On x86 we have the following entry point for <code>vdso_clock_gettime64</code> in the kernel:<br>
+<a rel="external" href="https://github.com/torvalds/linux/blob/v7.3/arch/x86/entry/vdso/common/vclock_gettime.c#L74-L77">linux(v7.3):/arch/x86/entry/vdso/common/vclock_gettime.c#L74-L77</a></p>
+<pre class="giallo" style="color-scheme: light dark; color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);"><code data-lang="c"><span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">int</span><span style="color: light-dark(#6F42C1, #B392F0);"> __vdso_clock_gettime64</span><span>(</span><span style="color: light-dark(#005CC5, #79B8FF);">clockid_t</span><span style="color: light-dark(#E36209, #FFAB70);"> clock</span><span>,</span><span style="color: light-dark(#D73A49, #F97583);"> struct</span><span> __kernel_timespec </span><span style="color: light-dark(#D73A49, #F97583);">*</span><span style="color: light-dark(#E36209, #FFAB70);">ts</span><span>)</span></span>
+<span class="giallo-l"><span>{</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">  return</span><span style="color: light-dark(#6F42C1, #B392F0);"> __cvdso_clock_gettime</span><span>(</span><span>clock</span><span>,</span><span> ts</span><span>)</span><span>;</span></span>
+<span class="giallo-l"><span>}</span></span></code></pre>
+<p>And it goes to the vdso lib:<br>
+<a rel="external" href="https://github.com/torvalds/linux/blob/v7.3/lib/vdso/gettimeofday.c#L316-L320">linux(v7.3):/lib/vdso/gettimeofday.c#L316-L320</a></p>
+<pre class="giallo" style="color-scheme: light dark; color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);"><code data-lang="c"><span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">static</span><span> __maybe_unused </span><span style="color: light-dark(#D73A49, #F97583);">int</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">__cvdso_clock_gettime</span><span>(</span><span style="color: light-dark(#005CC5, #79B8FF);">clockid_t</span><span style="color: light-dark(#E36209, #FFAB70);"> clock</span><span>,</span><span style="color: light-dark(#D73A49, #F97583);"> struct</span><span> __kernel_timespec </span><span style="color: light-dark(#D73A49, #F97583);">*</span><span style="color: light-dark(#E36209, #FFAB70);">ts</span><span>)</span></span>
+<span class="giallo-l"><span>{</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">  //</span><span style="color: light-dark(#6A737D, #6A737D);"> 👀 __arch_get_vdso_u_time_data() returns a pointer</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">  //</span><span style="color: light-dark(#6A737D, #6A737D);"> 👀 to a read-only page that the kernel periodically</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">  //</span><span style="color: light-dark(#6A737D, #6A737D);"> 👀 updates with the last `basetime`, `cycle_last`,</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">  //</span><span style="color: light-dark(#6A737D, #6A737D);"> 👀 and NTP-adjusted scaling factors `mult`, `shift`</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">  return</span><span style="color: light-dark(#6F42C1, #B392F0);"> __cvdso_clock_gettime_data</span><span>(</span><span style="color: light-dark(#6F42C1, #B392F0);">__arch_get_vdso_u_time_data</span><span>(</span><span>)</span><span>,</span><span> clock</span><span>,</span><span> ts</span><span>)</span><span>;</span></span>
+<span class="giallo-l"><span>}</span></span></code></pre>
+<p>And here we see another fallback:<br>
+<a rel="external" href="https://github.com/torvalds/linux/blob/v7.3/lib/vdso/gettimeofday.c#L303-L314">linux(v7.3):/lib/vdso/gettimeofday.c#L303-L314</a></p>
+<pre class="giallo" style="color-scheme: light dark; color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);"><code data-lang="c"><span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">static</span><span style="color: light-dark(#D73A49, #F97583);"> int</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">__cvdso_clock_gettime_data</span><span>(</span><span style="color: light-dark(#D73A49, #F97583);">const</span><span style="color: light-dark(#D73A49, #F97583);"> struct</span><span> vdso_time_data </span><span style="color: light-dark(#D73A49, #F97583);">*</span><span style="color: light-dark(#E36209, #FFAB70);">vd</span><span>,</span><span style="color: light-dark(#005CC5, #79B8FF);"> clockid_t</span><span style="color: light-dark(#E36209, #FFAB70);"> clock</span><span>,</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">         struct</span><span> __kernel_timespec </span><span style="color: light-dark(#D73A49, #F97583);">*</span><span style="color: light-dark(#E36209, #FFAB70);">ts</span><span>)</span></span>
+<span class="giallo-l"><span>{</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">  bool</span><span> ok</span><span>;</span></span>
+<span class="giallo-l"><span>  ok </span><span style="color: light-dark(#D73A49, #F97583);">=</span><span style="color: light-dark(#6F42C1, #B392F0);"> __cvdso_clock_gettime_common</span><span>(</span><span>vd</span><span>,</span><span> clock</span><span>,</span><span> ts</span><span>)</span><span>;</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">  if</span><span> (</span><span style="color: light-dark(#6F42C1, #B392F0);">unlikely</span><span>(</span><span style="color: light-dark(#D73A49, #F97583);">!</span><span>ok</span><span>)</span><span>)</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">    //</span><span style="color: light-dark(#6A737D, #6A737D);"> 👀 we&#39;ll ignore this one as unlikely to be called :)</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">    return</span><span style="color: light-dark(#6F42C1, #B392F0);"> clock_gettime_fallback</span><span>(</span><span>clock</span><span>,</span><span> ts</span><span>)</span><span>;</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">  return</span><span style="color: light-dark(#005CC5, #79B8FF);"> 0</span><span>;</span></span>
+<span class="giallo-l"><span>}</span></span></code></pre>
+<p><a rel="external" href="https://github.com/torvalds/linux/blob/v7.3/lib/vdso/gettimeofday.c#L274-L301">linux(v7.3):/lib/vdso/gettimeofday.c#L274-L301</a></p>
+<pre class="giallo" style="color-scheme: light dark; color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);"><code data-lang="c"><span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">static</span><span> __always_inline </span><span style="color: light-dark(#D73A49, #F97583);">bool</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">__cvdso_clock_gettime_common</span><span>(</span><span style="color: light-dark(#D73A49, #F97583);">const</span><span style="color: light-dark(#D73A49, #F97583);"> struct</span><span> vdso_time_data </span><span style="color: light-dark(#D73A49, #F97583);">*</span><span style="color: light-dark(#E36209, #FFAB70);">vd</span><span>,</span><span style="color: light-dark(#005CC5, #79B8FF);"> clockid_t</span><span style="color: light-dark(#E36209, #FFAB70);"> clock</span><span>,</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">           struct</span><span> __kernel_timespec </span><span style="color: light-dark(#D73A49, #F97583);">*</span><span style="color: light-dark(#E36209, #FFAB70);">ts</span><span>)</span></span>
+<span class="giallo-l"><span>{</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">  const</span><span style="color: light-dark(#D73A49, #F97583);"> struct</span><span> vdso_clock </span><span style="color: light-dark(#D73A49, #F97583);">*</span><span>vc </span><span style="color: light-dark(#D73A49, #F97583);">=</span><span> vd</span><span>-&gt;</span><span>clock_data</span><span>;</span></span>
+<span class="giallo-l"><span>  u32 msk</span><span>;</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">  if</span><span> (</span><span style="color: light-dark(#D73A49, #F97583);">!</span><span style="color: light-dark(#6F42C1, #B392F0);">vdso_clockid_valid</span><span>(</span><span>clock</span><span>)</span><span>)</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">    return</span><span style="color: light-dark(#005CC5, #79B8FF);"> false</span><span>;</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">  /*</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">   * Convert the clockid to a bitmask and use it to check which</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">   * clocks are handled in the VDSO directly.</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">   */</span></span>
+<span class="giallo-l"><span>  msk </span><span style="color: light-dark(#D73A49, #F97583);">=</span><span style="color: light-dark(#005CC5, #79B8FF);"> 1</span><span style="color: light-dark(#D73A49, #F97583);">U</span><span style="color: light-dark(#D73A49, #F97583);"> &lt;&lt;</span><span> clock</span><span>;</span></span>
+<span class="giallo-l" style="background-color: light-dark(#F6F8FA, #2B3036);"><span style="color: light-dark(#D73A49, #F97583);">  if</span><span> (</span><span style="color: light-dark(#6F42C1, #B392F0);">likely</span><span>(</span><span>msk </span><span style="color: light-dark(#D73A49, #F97583);">&amp;</span><span> VDSO_HRES</span><span>)</span><span>)</span></span>
+<span class="giallo-l" style="background-color: light-dark(#F6F8FA, #2B3036);"><span>    vc </span><span style="color: light-dark(#D73A49, #F97583);">=</span><span style="color: light-dark(#D73A49, #F97583);"> &amp;</span><span style="color: light-dark(#E36209, #FFAB70);">vc</span><span>[</span><span>CS_HRES_COARSE</span><span>]</span><span>;</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">  else</span><span style="color: light-dark(#D73A49, #F97583);"> if</span><span> (</span><span>msk </span><span style="color: light-dark(#D73A49, #F97583);">&amp;</span><span> VDSO_COARSE</span><span>)</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">    return</span><span style="color: light-dark(#6F42C1, #B392F0);"> do_coarse</span><span>(</span><span>vd</span><span>,</span><span style="color: light-dark(#D73A49, #F97583);"> &amp;</span><span style="color: light-dark(#E36209, #FFAB70);">vc</span><span>[</span><span>CS_HRES_COARSE</span><span>]</span><span>,</span><span> clock</span><span>,</span><span> ts</span><span>)</span><span>;</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">  else</span><span style="color: light-dark(#D73A49, #F97583);"> if</span><span> (</span><span>msk </span><span style="color: light-dark(#D73A49, #F97583);">&amp;</span><span> VDSO_RAW</span><span>)</span></span>
+<span class="giallo-l"><span>    vc </span><span style="color: light-dark(#D73A49, #F97583);">=</span><span style="color: light-dark(#D73A49, #F97583);"> &amp;</span><span style="color: light-dark(#E36209, #FFAB70);">vc</span><span>[</span><span>CS_RAW</span><span>]</span><span>;</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">  else</span><span style="color: light-dark(#D73A49, #F97583);"> if</span><span> (</span><span>msk </span><span style="color: light-dark(#D73A49, #F97583);">&amp;</span><span> VDSO_AUX</span><span>)</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">    return</span><span style="color: light-dark(#6F42C1, #B392F0);"> do_aux</span><span>(</span><span>vd</span><span>,</span><span> clock</span><span>,</span><span> ts</span><span>)</span><span>;</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">  else</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">    return</span><span style="color: light-dark(#005CC5, #79B8FF);"> false</span><span>;</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l" style="background-color: light-dark(#F6F8FA, #2B3036);"><span style="color: light-dark(#D73A49, #F97583);">  return</span><span style="color: light-dark(#6F42C1, #B392F0);"> do_hres</span><span>(</span><span>vd</span><span>,</span><span> vc</span><span>,</span><span> clock</span><span>,</span><span> ts</span><span>)</span><span>;</span></span>
+<span class="giallo-l"><span>}</span></span></code></pre>
+<p>What <code>vdso_clock *vc</code> will be used for our <code>CLOCK_MONOTONIC</code>? The answer lays in the definitions of datapage:<br>
+<a rel="external" href="https://github.com/torvalds/linux/blob/v7.3/include/vdso/datapage.h#L35-L38">linux(v7.3):/include/vdso/datapage.h#L35-L38</a></p>
+<pre class="giallo" style="color-scheme: light dark; color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);"><code data-lang="c"><span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">#</span><span style="color: light-dark(#D73A49, #F97583);">define</span><span style="color: light-dark(#6F42C1, #B392F0);"> VDSO_HRES</span><span>  (</span><span style="color: light-dark(#6F42C1, #B392F0);">BIT</span><span>(</span><span>CLOCK_REALTIME</span><span>)</span><span style="color: light-dark(#D73A49, #F97583);"> |</span><span style="color: light-dark(#005CC5, #79B8FF);"> \</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">       BIT</span><span>(</span><span>CLOCK_MONOTONIC</span><span>)</span><span style="color: light-dark(#D73A49, #F97583);"> |</span><span style="color: light-dark(#005CC5, #79B8FF);"> \</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">       BIT</span><span>(</span><span>CLOCK_BOOTTIME</span><span>)</span><span style="color: light-dark(#D73A49, #F97583);"> |</span><span style="color: light-dark(#005CC5, #79B8FF);"> \</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">       BIT</span><span>(</span><span>CLOCK_TAI</span><span>)</span><span>)</span></span></code></pre>
+<p>Then we see the <code>do_hres</code>:<br>
+<a rel="external" href="https://github.com/torvalds/linux/blob/v7.3/lib/vdso/gettimeofday.c#L170-L192">linux(v7.3):/lib/vdso/gettimeofday.c#L170-L192</a></p>
+<pre class="giallo" style="color-scheme: light dark; color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);"><code data-lang="c"><span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">static</span><span> __always_inline</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">bool</span><span style="color: light-dark(#6F42C1, #B392F0);"> do_hres</span><span>(</span><span style="color: light-dark(#D73A49, #F97583);">const</span><span style="color: light-dark(#D73A49, #F97583);"> struct</span><span> vdso_time_data </span><span style="color: light-dark(#D73A49, #F97583);">*</span><span style="color: light-dark(#E36209, #FFAB70);">vd</span><span>,</span><span style="color: light-dark(#D73A49, #F97583);"> const</span><span style="color: light-dark(#D73A49, #F97583);"> struct</span><span> vdso_clock </span><span style="color: light-dark(#D73A49, #F97583);">*</span><span style="color: light-dark(#E36209, #FFAB70);">vc</span><span>,</span></span>
+<span class="giallo-l"><span style="color: light-dark(#005CC5, #79B8FF);">       clockid_t</span><span style="color: light-dark(#E36209, #FFAB70);"> clk</span><span>,</span><span style="color: light-dark(#D73A49, #F97583);"> struct</span><span> __kernel_timespec </span><span style="color: light-dark(#D73A49, #F97583);">*</span><span style="color: light-dark(#E36209, #FFAB70);">ts</span><span>)</span></span>
+<span class="giallo-l"><span>{</span></span>
+<span class="giallo-l"><span>  u64 sec</span><span>,</span><span> ns</span><span>;</span></span>
+<span class="giallo-l"><span>  u32 seq</span><span>;</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">  /*</span><span style="color: light-dark(#6A737D, #6A737D);"> Allows to compile the high resolution parts out </span><span style="color: light-dark(#6A737D, #6A737D);">*/</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">  if</span><span> (</span><span style="color: light-dark(#D73A49, #F97583);">!</span><span style="color: light-dark(#6F42C1, #B392F0);">__arch_vdso_hres_capable</span><span>(</span><span>)</span><span>)</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">    return</span><span style="color: light-dark(#005CC5, #79B8FF);"> false</span><span>;</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">  //</span><span style="color: light-dark(#6A737D, #6A737D);"> 👀 seqlock reader loop to eliminate torn reads</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">  do</span><span> {</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">    //</span><span style="color: light-dark(#6A737D, #6A737D);"> 👀 this is a special case when the process</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">    //</span><span style="color: light-dark(#6A737D, #6A737D);"> 👀 is inside a non-root Time Namespace: man 7 time_namespaces</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">    //</span><span style="color: light-dark(#6A737D, #6A737D);"> 👀 we&#39;ll ignore it</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">    if</span><span> (</span><span style="color: light-dark(#6F42C1, #B392F0);">vdso_read_begin_timens</span><span>(</span><span>vc</span><span>,</span><span style="color: light-dark(#D73A49, #F97583);"> &amp;</span><span>seq</span><span>)</span><span>)</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">      return</span><span style="color: light-dark(#6F42C1, #B392F0);"> do_hres_timens</span><span>(</span><span>vd</span><span>,</span><span> vc</span><span>,</span><span> clk</span><span>,</span><span> ts</span><span>)</span><span>;</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">    //</span><span style="color: light-dark(#6A737D, #6A737D);"> 👀 that&#39;s the timestamp we&#39;re looking for!</span></span>
+<span class="giallo-l" style="background-color: light-dark(#F6F8FA, #2B3036);"><span style="color: light-dark(#D73A49, #F97583);">    if</span><span> (</span><span style="color: light-dark(#D73A49, #F97583);">!</span><span style="color: light-dark(#6F42C1, #B392F0);">vdso_get_timestamp</span><span>(</span><span>vd</span><span>,</span><span> vc</span><span>,</span><span> clk</span><span>,</span><span style="color: light-dark(#D73A49, #F97583);"> &amp;</span><span>sec</span><span>,</span><span style="color: light-dark(#D73A49, #F97583);"> &amp;</span><span>ns</span><span>)</span><span>)</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">      return</span><span style="color: light-dark(#005CC5, #79B8FF);"> false</span><span>;</span></span>
+<span class="giallo-l"><span>  }</span><span style="color: light-dark(#D73A49, #F97583);"> while</span><span> (</span><span style="color: light-dark(#6F42C1, #B392F0);">vdso_read_retry</span><span>(</span><span>vc</span><span>,</span><span> seq</span><span>)</span><span>)</span><span>;</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">  vdso_set_timespec</span><span>(</span><span>ts</span><span>,</span><span> sec</span><span>,</span><span> ns</span><span>)</span><span>;</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">  return</span><span style="color: light-dark(#005CC5, #79B8FF);"> true</span><span>;</span></span>
+<span class="giallo-l"><span>}</span></span></code></pre>
+<p>And finally the timestamping function:<br>
+<a rel="external" href="https://github.com/torvalds/linux/blob/v7.3/lib/vdso/gettimeofday.c#L112-L130">linux(v7.3):/lib/vdso/gettimeofday.c#L112-L130</a></p>
+<pre class="giallo" style="color-scheme: light dark; color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);"><code data-lang="c"><span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">static</span><span> __always_inline</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">bool</span><span style="color: light-dark(#6F42C1, #B392F0);"> vdso_get_timestamp</span><span>(</span><span style="color: light-dark(#D73A49, #F97583);">const</span><span style="color: light-dark(#D73A49, #F97583);"> struct</span><span> vdso_time_data </span><span style="color: light-dark(#D73A49, #F97583);">*</span><span style="color: light-dark(#E36209, #FFAB70);">vd</span><span>,</span><span style="color: light-dark(#D73A49, #F97583);"> const</span><span style="color: light-dark(#D73A49, #F97583);"> struct</span><span> vdso_clock </span><span style="color: light-dark(#D73A49, #F97583);">*</span><span style="color: light-dark(#E36209, #FFAB70);">vc</span><span>,</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">      unsigned</span><span style="color: light-dark(#D73A49, #F97583);"> int</span><span style="color: light-dark(#E36209, #FFAB70);"> clkidx</span><span>,</span><span> u64 </span><span style="color: light-dark(#D73A49, #F97583);">*</span><span style="color: light-dark(#E36209, #FFAB70);">sec</span><span>,</span><span> u64 </span><span style="color: light-dark(#D73A49, #F97583);">*</span><span style="color: light-dark(#E36209, #FFAB70);">ns</span><span>)</span></span>
+<span class="giallo-l"><span>{</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">  const</span><span style="color: light-dark(#D73A49, #F97583);"> struct</span><span> vdso_timestamp </span><span style="color: light-dark(#D73A49, #F97583);">*</span><span>vdso_ts </span><span style="color: light-dark(#D73A49, #F97583);">=</span><span style="color: light-dark(#D73A49, #F97583);"> &amp;</span><span>vc</span><span>-&gt;</span><span>basetime</span><span>[</span><span>clkidx</span><span>]</span><span>;</span></span>
+<span class="giallo-l"><span>  u64 cycles</span><span>;</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">  if</span><span> (</span><span style="color: light-dark(#6F42C1, #B392F0);">unlikely</span><span>(</span><span style="color: light-dark(#D73A49, #F97583);">!</span><span style="color: light-dark(#6F42C1, #B392F0);">vdso_clocksource_ok</span><span>(</span><span>vc</span><span>)</span><span>)</span><span>)</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">    return</span><span style="color: light-dark(#005CC5, #79B8FF);"> false</span><span>;</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">  //</span><span style="color: light-dark(#6A737D, #6A737D);"> 👀 getting the raw cpu counter</span></span>
+<span class="giallo-l" style="background-color: light-dark(#F6F8FA, #2B3036);"><span>  cycles </span><span style="color: light-dark(#D73A49, #F97583);">=</span><span style="color: light-dark(#6F42C1, #B392F0);"> __arch_get_hw_counter</span><span>(</span><span>vc</span><span>-&gt;</span><span>clock_mode</span><span>,</span><span> vd</span><span>)</span><span>;</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">  if</span><span> (</span><span style="color: light-dark(#6F42C1, #B392F0);">unlikely</span><span>(</span><span style="color: light-dark(#D73A49, #F97583);">!</span><span style="color: light-dark(#6F42C1, #B392F0);">vdso_cycles_ok</span><span>(</span><span>cycles</span><span>)</span><span>)</span><span>)</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">    return</span><span style="color: light-dark(#005CC5, #79B8FF);"> false</span><span>;</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">  //</span><span style="color: light-dark(#6A737D, #6A737D);"> 👀 crucially: we apply adjustments to the raw counter</span></span>
+<span class="giallo-l" style="background-color: light-dark(#F6F8FA, #2B3036);"><span style="color: light-dark(#D73A49, #F97583);">  *</span><span>ns </span><span style="color: light-dark(#D73A49, #F97583);">=</span><span style="color: light-dark(#6F42C1, #B392F0);"> vdso_calc_ns</span><span>(</span><span>vc</span><span>,</span><span> cycles</span><span>,</span><span> vdso_ts</span><span>-&gt;</span><span>nsec</span><span>)</span><span>;</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">  *</span><span>sec </span><span style="color: light-dark(#D73A49, #F97583);">=</span><span> vdso_ts</span><span>-&gt;</span><span>sec</span><span>;</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">  return</span><span style="color: light-dark(#005CC5, #79B8FF);"> true</span><span>;</span></span>
+<span class="giallo-l"><span>}</span></span></code></pre>
+<p>I thought it would be the thing <strong>but there's another layer of indirection</strong>, the following <code>vdso_calc_ns</code> implementation <strong>isn't used on x86</strong>, below I'll show the real thing on x86. But let this one be for the funny commentary:<br>
+<a rel="external" href="https://github.com/torvalds/linux/blob/v7.3/lib/vdso/gettimeofday.c#L60-L72">linux(v7.3):/lib/vdso/gettimeofday.c#L60-L72</a></p>
+<pre class="giallo" style="color-scheme: light dark; color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);"><code data-lang="c"><span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">/*</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);"> * Default implementation which works for all sane clocksources. That</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);"> * obviously excludes x86/TSC.</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);"> */</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">static</span><span> __always_inline u64 </span><span style="color: light-dark(#6F42C1, #B392F0);">vdso_calc_ns</span><span>(</span><span style="color: light-dark(#D73A49, #F97583);">const</span><span style="color: light-dark(#D73A49, #F97583);"> struct</span><span> vdso_clock </span><span style="color: light-dark(#D73A49, #F97583);">*</span><span style="color: light-dark(#E36209, #FFAB70);">vc</span><span>,</span><span> u64 </span><span style="color: light-dark(#E36209, #FFAB70);">cycles</span><span>,</span><span> u64 </span><span style="color: light-dark(#E36209, #FFAB70);">base</span><span>)</span></span>
+<span class="giallo-l"><span>{</span></span>
+<span class="giallo-l"><span>  u64 delta </span><span style="color: light-dark(#D73A49, #F97583);">=</span><span> (</span><span>cycles </span><span style="color: light-dark(#D73A49, #F97583);">-</span><span> vc</span><span>-&gt;</span><span>cycle_last</span><span>)</span><span style="color: light-dark(#D73A49, #F97583);"> &amp;</span><span style="color: light-dark(#6F42C1, #B392F0);"> VDSO_DELTA_MASK</span><span>(</span><span>vc</span><span>)</span><span>;</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">  if</span><span> (</span><span style="color: light-dark(#6F42C1, #B392F0);">likely</span><span>(</span><span style="color: light-dark(#6F42C1, #B392F0);">vdso_delta_ok</span><span>(</span><span>vc</span><span>,</span><span> delta</span><span>)</span><span>)</span><span>)</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">    return</span><span style="color: light-dark(#6F42C1, #B392F0);"> vdso_shift_ns</span><span>(</span><span>(</span><span>delta </span><span style="color: light-dark(#D73A49, #F97583);">*</span><span> vc</span><span>-&gt;</span><span>mult</span><span>)</span><span style="color: light-dark(#D73A49, #F97583);"> +</span><span> base</span><span>,</span><span> vc</span><span>-&gt;</span><span>shift</span><span>)</span><span>;</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">  return</span><span style="color: light-dark(#6F42C1, #B392F0);"> mul_u64_u32_add_u64_shr</span><span>(</span><span>delta</span><span>,</span><span> vc</span><span>-&gt;</span><span>mult</span><span>,</span><span> base</span><span>,</span><span> vc</span><span>-&gt;</span><span>shift</span><span>)</span><span>;</span></span>
+<span class="giallo-l"><span>}</span></span></code></pre>
+<p>The <code>vdso_calc_ns</code> on x86 is here:<br>
+<a rel="external" href="https://github.com/torvalds/linux/blob/v7.3/arch/x86/include/asm/vdso/gettimeofday.h#L193-L240">linux(v7.3):/arch/x86/include/asm/vdso/gettimeofday.h#L193-L240</a></p>
+<pre class="giallo" style="color-scheme: light dark; color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);"><code data-lang="c"><span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">/*</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);"> * x86 specific calculation of nanoseconds for the current cycle count</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);"> *</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);"> * The regular implementation assumes that clocksource reads are globally</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);"> * monotonic. The TSC can be slightly off across sockets which can cause</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);"> * the regular delta calculation (@cycles - @last) to return a huge time</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);"> * jump.</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);"> *</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);"> * Therefore it needs to be verified that @cycles are greater than</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);"> * @vd-&gt;cycles_last. If not then use @vd-&gt;cycles_last, which is the base</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);"> * time of the current conversion period.</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);"> *</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);"> * This variant also uses a custom mask because while the clocksource mask of</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);"> * all the VDSO capable clocksources on x86 is U64_MAX, the above code uses</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);"> * U64_MASK as an exception value, additionally arch_vdso_cycles_ok() above</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);"> * declares everything with the MSB/Sign-bit set as invalid. Therefore the</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);"> * effective mask is S64_MAX.</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);"> */</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">static</span><span> __always_inline u64 </span><span style="color: light-dark(#6F42C1, #B392F0);">vdso_calc_ns</span><span>(</span><span style="color: light-dark(#D73A49, #F97583);">const</span><span style="color: light-dark(#D73A49, #F97583);"> struct</span><span> vdso_clock </span><span style="color: light-dark(#D73A49, #F97583);">*</span><span style="color: light-dark(#E36209, #FFAB70);">vc</span><span>,</span><span> u64 </span><span style="color: light-dark(#E36209, #FFAB70);">cycles</span><span>,</span><span> u64 </span><span style="color: light-dark(#E36209, #FFAB70);">base</span><span>)</span></span>
+<span class="giallo-l"><span>{</span></span>
+<span class="giallo-l"><span>  u64 delta </span><span style="color: light-dark(#D73A49, #F97583);">=</span><span> cycles </span><span style="color: light-dark(#D73A49, #F97583);">-</span><span> vc</span><span>-&gt;</span><span>cycle_last</span><span>;</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">  /*</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">   * Negative motion and deltas which can cause multiplication</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">   * overflow require special treatment. This check covers both as</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">   * negative motion is guaranteed to be greater than @vc::max_cycles</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">   * due to unsigned comparison.</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">   *</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">   * Due to the MSB/Sign-bit being used as invalid marker (see</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">   * arch_vdso_cycles_ok() above), the effective mask is S64_MAX, but that</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">   * case is also unlikely and will also take the unlikely path here.</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">   */</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">  if</span><span> (</span><span style="color: light-dark(#6F42C1, #B392F0);">unlikely</span><span>(</span><span>delta </span><span style="color: light-dark(#D73A49, #F97583);">&gt;</span><span> vc</span><span>-&gt;</span><span>max_cycles</span><span>)</span><span>)</span><span> {</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">    /*</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">     * Due to the above mentioned TSC wobbles, filter out</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">     * negative motion.  Per the above masking, the effective</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">     * sign bit is now bit 62.</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">     */</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">    if</span><span> (</span><span>delta </span><span style="color: light-dark(#D73A49, #F97583);">&amp;</span><span> (</span><span style="color: light-dark(#005CC5, #79B8FF);">1</span><span style="color: light-dark(#D73A49, #F97583);">ULL</span><span style="color: light-dark(#D73A49, #F97583);"> &lt;&lt;</span><span style="color: light-dark(#005CC5, #79B8FF);"> 62</span><span>)</span><span>)</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">      return</span><span> base </span><span style="color: light-dark(#D73A49, #F97583);">&gt;&gt;</span><span> vc</span><span>-&gt;</span><span>shift</span><span>;</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">    /*</span><span style="color: light-dark(#6A737D, #6A737D);"> Handle multiplication overflow gracefully </span><span style="color: light-dark(#6A737D, #6A737D);">*/</span></span>
+<span class="giallo-l" style="background-color: light-dark(#F6F8FA, #2B3036);"><span style="color: light-dark(#D73A49, #F97583);">    return</span><span style="color: light-dark(#6F42C1, #B392F0);"> mul_u64_u32_add_u64_shr</span><span>(</span><span>delta </span><span style="color: light-dark(#D73A49, #F97583);">&amp;</span><span> S64_MAX</span><span>,</span><span> vc</span><span>-&gt;</span><span>mult</span><span>,</span><span> base</span><span>,</span><span> vc</span><span>-&gt;</span><span>shift</span><span>)</span><span>;</span></span>
+<span class="giallo-l"><span>  }</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l" style="background-color: light-dark(#F6F8FA, #2B3036);"><span style="color: light-dark(#D73A49, #F97583);">  return</span><span> (</span><span>(</span><span>delta </span><span style="color: light-dark(#D73A49, #F97583);">*</span><span> vc</span><span>-&gt;</span><span>mult</span><span>)</span><span style="color: light-dark(#D73A49, #F97583);"> +</span><span> base</span><span>)</span><span style="color: light-dark(#D73A49, #F97583);"> &gt;&gt;</span><span> vc</span><span>-&gt;</span><span>shift</span><span>;</span></span>
+<span class="giallo-l"><span>}</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">#</span><span style="color: light-dark(#D73A49, #F97583);">define</span><span style="color: light-dark(#6F42C1, #B392F0);"> vdso_calc_ns</span><span> vdso_calc_ns</span></span></code></pre>
+<p><strong>Answer: <code>journald</code> uses NTP-adjusted, globally synchronized across all CPUs clock.</strong></p>
+<h1 id="Linux_kernel">Linux kernel</h1>
+<p><strong>Question: what does the Linux kernel use to set <code>_SOURCE_MONOTONIC_TIMESTAMP</code> of a message in <code>/dev/kmsg</code>?</strong></p>
+<p>Call chain:</p>
+<ul>
+<li><code>devkmsg_write</code> <a rel="external" href="https://github.com/torvalds/linux/blob/v7.3/kernel/printk/printk.c#L739">linux(v7.3):/kernel/printk/printk.c#L739</a> is the entry point for messages written to <code>/dev/kmsg</code>, it calls</li>
+<li><code>devkmsg_emit</code> which calls</li>
+<li><code>vprintk_emit</code> which calls</li>
+<li><code>vprintk_store</code> <a rel="external" href="https://github.com/torvalds/linux/blob/v7.3/kernel/printk/printk.c#L2290-L2296">linux(v7.3):/kernel/printk/printk.c#L2290-L2296</a> which queries</li>
+<li><code>local_clock()</code> <a rel="external" href="https://github.com/torvalds/linux/blob/v7.3/kernel/sched/clock.c#L317-L324">linux(v7.3):/kernel/sched/clock.c#L317-L324</a> which calls</li>
+<li><code>local_clock_noinstr()</code> which calls</li>
+<li>either <code>sched_clock_local()</code> or <code>sched_clock_noinstr()</code> and that's where it becomes harder to understand when and what exactly is used to get the time but what needs to be known is that it's <strong>per-CPU hardware counter</strong> so <strong>no global synchronization, no locks, no NTP-adjustment</strong>!</li>
+</ul>
+<p><strong>Answer: the Linux kernel uses fast per-CPU hardware counters without any locks, synchronizations and NTP-adjustments.</strong></p>
+<h1 id="Resolution">Resolution</h1>
+<p>So <code>_SOURCE_MONOTONIC_TIMESTAMP</code> from the Linux kernel can be ahead of <code>__MONOTONIC_TIMESTAMP</code> from <code>journald</code> because the latter is NTP-adjusted to match the true wall-clock rate (e.g. by slowing down if the hardware crystal runs fast) while the former isn't.</p>
+<p>It was exhausting to find all these source code excerpts. The Linux kernel's section is by far easier to understand than all the convoluted and hard to follow intricacies of <code>journald</code>&lt;-&gt;<code>glibc</code>&lt;-&gt;<code>vdso</code>&lt;-&gt;<code>x86 tsc customizations</code> integrations.</p>
+<h1 id="References">References</h1>
+<ul>
+<li><code>man 7 vdso</code> <a rel="external" href="https://man7.org/linux/man-pages/man7/vdso.7.html">web version from man7.org</a></li>
+</ul>
+
+  
+  
+  <footer class="s">
+    Tags: <a href='https://yawkar.github.io/tags/journald/'>journald</a>, <a href='https://yawkar.github.io/tags/linux/'>linux</a>, <a href='https://yawkar.github.io/tags/clocks/'>clocks</a>
+  </footer>
+  
+  
+</article>
+</main>
+    <hr>
+    <footer class="s">
+        <span>© yawkar&#x27;s blog 2026</span>
+        <span><img src="/icons/rss.svg" alt=""> Feeds: <a href="https://yawkar.github.io/atom.xml">Atom</a> · <a href="https://yawkar.github.io/rss.xml">RSS</a></span>
+    </footer>
+    
+    
+    
+    <script>document.querySelectorAll('article img[srcset]').forEach(i=>{if(i.closest('a'))return;i.style.cursor='pointer';i.onclick=()=>{let d=document.createElement('div'),s=i.srcset.split(',').pop().trim().split(' ')[0];d.className='lb';d.innerHTML='<img src="'+s+'">';document.body.style.overflow='hidden';d.onclick=()=>{d.remove();document.body.style.overflow=''};document.body.appendChild(d)}})</script>
+    </body>
+</html>

@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="en" prefix="og: https://ogp.me/ns#">
+<head>
+<meta charset="UTF-8" />
+<meta http-equiv="X-UA-Compatible"
+      content="IE=edge">
+<meta name="viewport"
+      content="width=device-width, initial-scale=1.0" />
+<meta name="description"
+      content="software, linux, nix, cats... what?" />
+<meta name="keywords"
+      content="yawkar, engineering, rust, linux" /> 
+
+<title>
+  [journald] How rate limiters work? // yawkar&#x27;s blog</title>
+<meta property="og:site_name" content="yawkar&#x27;s blog"/>
+<meta property="og:title" content="yawkar&#x27;s blog | [journald] How rate limiters work?"/>
+<meta property="og:type" content="website"/>
+<meta property="og:url" content="https://yawkar.github.io/posts/journald_how_rate_limiters_work/"/>
+<meta property="og:description" content="software, linux, nix, cats... what?"/>
+
+<meta name="twitter:card" content="summary_large_image"/>
+<meta name="twitter:title" content="[journald] How rate limiters work?"/>
+<meta name="twitter:description" content="software, linux, nix, cats... what?"/>
+<link rel="alternate" type="application/atom+xml" title="yawkar&#x27;s blog" href="https://yawkar.github.io/atom.xml">
+    <meta name="color-scheme" content="light dark">
+    
+    <style>
+html{font-family:monospace;font-size:1rem;line-height:1.5;margin:auto;max-width:70ch;padding:1.5rem 1em 3em}
+img{max-width:100%}img:not([src$=".svg"]),article>div,pre{border-radius:.3rem}img[src$="#pixelate"]{image-rendering:pixelated}
+h1,h2,h3,h4,h5,h6{font-size:inherit;margin:1rem 0 1em}
+h1::before{content:'# '/''}
+h2::before{content:'## '/''}
+h3::before{content:'### '/''}
+p{text-align:justify}p,ul,ol,.g,article>footer,article>header{margin:0 0 0.2em}
+pre,blockquote{padding:0.5rem;margin:0 0 0.2rem}
+pre{
+    overflow-x:auto;
+    scrollbar-width: thin;
+    scrollbar-gutter: stable;
+}
+@media (hover: hover) {
+  pre {
+    overflow-x: hidden;
+  }
+
+  pre:hover {
+    overflow-x: auto;
+  }
+}
+pre code{background:0!important}
+blockquote{border-left:3px solid}blockquote>*:last-child{margin-bottom:0}
+article>img,article>p>img,article>div{display:block;margin-bottom:1.5rem;width:100%}
+.yt{aspect-ratio:16/9;width:100%;overflow:hidden}.yt iframe{width:100%;height:100%;border:0}
+.s{font-size:.85rem}
+.theme{display:inline-block;width:1.5rem;height:1.5rem}.theme img,.theme svg{width:100%;height:100%}
+html.lt .theme img:first-child,html.lt .theme svg:first-child,html.dk .theme img:last-child,html.dk .theme svg:last-child{display:none}
+header>div{margin-bottom:1.5rem}footer{margin-top:1.5rem}body>footer{display:flex;justify-content:space-between;flex-wrap:wrap;gap:.5rem}
+body>footer img,body>footer svg{width:1em;height:1em;vertical-align:middle}
+.tags{padding:.5rem 0 0 0}.tags li{display:inline}.tags li+li::before{content:' · '}
+nav{display:flex;gap:.5rem;margin:1.5rem 0}nav a{flex:1;display:flex;flex-direction:column;align-items:center;overflow:hidden;font-weight:bold}nav img,nav svg{width:2rem;height:2rem;margin-bottom:.25rem}nav a .s{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(7rem,1fr));gap:.5rem}.g a{aspect-ratio:1;display:flex;align-items:center;justify-content:center}.g img{object-fit:contain;max-height:100%;max-width:100%}
+.p{list-style:none;padding:0}.p ul{margin:0}.p>li{display:flex;gap:1rem;margin-bottom:1rem}.p time{display:flex;flex-direction:column;align-items:center;min-width:3rem;margin:.25rem 0}.p time span:first-child{font-size:1.5em;line-height:1}
+ul, ol {
+  list-style: none;
+  padding-left: 0;
+}
+
+ol {
+  counter-reset: list-item; /* Starts the custom numbering */
+}
+
+/* Shared layout for all list items */
+ul li, ol li {
+  position: relative;
+  padding-left: 1.5em; /* Gives enough room for both dashes and numbers */
+}
+
+/* Unordered list dashes */
+ul li::before {
+  content: "-";
+  position: absolute;
+  left: 0;
+}
+
+/* Ordered list numbers */
+ol li {
+  counter-increment: list-item;
+}
+
+ol li::before {
+  content: counter(list-item) ".";
+  position: absolute;
+  left: 0;
+}
+.lb{position:fixed;inset:0;background:#000d;display:flex;align-items:center;justify-content:center;z-index:999;cursor:pointer}.lb img{max-width:95vw;max-height:95vh}
+@media(max-width:30em){html{font-size:.9rem}header .desc{display:none}}
+.footnote-definition{font-size:.85rem;margin:0 0 .5em;display:flex;gap:.5em}.footnote-definition-label{min-width:1.5em}.footnote-definition p{margin:0}.footnote-reference{margin:0 .15em}
+html.lt{background:oklch(.96 .08 97);--tc:#f5e6b3;color:#000}
+html.lt a{color:oklch(.53 .24 258)}
+html.lt a:visited{color:oklch(.48 .24 291)}
+html.lt a.active,html.lt a:active,html.lt a:hover{color:oklch(.53 .27 325)}
+html.lt p,html.lt ul,html.lt ol,html.lt .desc{color:oklch(.4 .11 59)}
+html.lt blockquote,html.lt pre,html.lt code,html.lt article>img,html.lt article>p>img,html.lt .g img{background:oklch(.94 .1 93)!important}
+html.lt ::selection{background:#36c;color:#fff}html.lt .giallo{color-scheme:light!important}
+html.dk{background:#000;--tc:#000;color:#fff}
+html.dk a{color:oklch(.87 .24 166)}
+html.dk a:visited{color:oklch(.79 .13 297)}
+html.dk a.active,html.dk a:active,html.dk a:hover{color:oklch(.76 .25 345)}
+html.dk p,html.dk ul,html.dk ol,html.dk .desc{color:oklch(.92 .15 95)}
+html.dk img[src$=".svg"],html.dk nav svg,html.dk .theme svg,html.dk footer svg{filter:invert(1)}
+html.dk blockquote,html.dk pre,html.dk code,html.dk article>img,html.dk article>p>img,html.dk .g img{background:#222!important}
+html.dk ::selection{background:#fc0;color:#000}html.dk .giallo{color-scheme:dark!important}
+a.active,a:active,a:hover{text-decoration-style:wavy}
+.tags a{text-decoration-style:dotted}
+hr{border:0;border-top:1px dashed;clear:both;margin-bottom:1.5rem}
+@media print{*{color:#000!important;filter:none!important}html[class][class] *{background:none!important}html{font-size:.8rem;max-width:none;padding:0;background:#fff!important}.theme{display:none}img,pre{break-inside:avoid}}
+    </style>
+    <meta name="theme-color" id="tc"><script>(function(){var m=matchMedia('(prefers-color-scheme:dark)'),t=localStorage.theme,h=document.documentElement,c=document.getElementById('tc');t=t=='dk'||t=='lt'?t:m.matches?'dk':'lt';localStorage.theme=t;h.className=t;function u(){c.content=getComputedStyle(h).getPropertyValue('--tc')}u();window.zb=function(){t=t==='dk'?'lt':'dk';localStorage.theme=t;h.className=t;u()}})()</script>
+    
+</head>
+<body>
+    
+    <header>
+        <div class="s" style="display:flex;justify-content:space-between;align-items:center">
+            <span><strong>yawkar&#x27;s blog</strong><span class="desc"> · software, linux, nix, cats... what?</span></span>
+            <a href="#" onclick="zb();return false" class="theme" aria-label="Toggle theme" title="Toggle theme"><img src="/icons/light.svg" alt="Light mode"><img src="/icons/asleep.svg" alt="Dark mode"></a>
+        </div>
+        <hr>
+        <nav>
+            <a href="https://yawkar.github.io/" aria-label="Home"><img src="/icons/home.svg" alt=""><span class="s">Home</span></a>
+            <a href="https://yawkar.github.io/posts/" aria-label="Posts" class="active" aria-current="page"><img src="/icons/chat.svg" alt=""><span class="s">Posts</span></a>
+            <a href="https://yawkar.github.io/gallery/" aria-label="Gallery"><img src="/icons/color-palette.svg" alt=""><span class="s">Gallery</span></a>
+            <a href="https://yawkar.github.io/tags/" aria-label="Tags"><img src="/icons/idea.svg" alt=""><span class="s">Tags</span></a>
+            <a href="https://yawkar.github.io/search/" aria-label="Search"><img src="/icons/search.svg" alt=""><span class="s">Search</span></a>
+            </nav>
+    </header>
+    <hr>
+    <main>
+    
+<article>
+  <header>
+    <h1>[journald] How rate limiters work?</h1>
+    <time class="s" datetime="2026-12-24">24 Dec 2026</time>
+  </header>
+  
+  <h1 id="There_are_two_main_options_for_rate_limiting">There are two main options for rate limiting</h1>
+<ul>
+<li><code>RateLimitIntervalSec</code>: a time span during which <code>journald</code> processes messages up to the limit
+<ul>
+<li>default: <code>30s</code></li>
+<li><em>N.B.</em>: <code>journald</code> uses fixed time chunks (windows), not a sliding window, that said, a chunk starts dynamically and is triggered by an incoming message</li>
+<li><em>N.B.</em>: the next time a message arrives after the last window has expired <code>journald</code> lazily emits a notice message summarizing how many messages were suppressed during that window</li>
+</ul>
+</li>
+<li><code>RateLimitBurst</code>: how many messages can a service log to <code>journald</code> during this <code>RateLimitIntervalSec</code> window until <code>journald</code> starts to drop them
+<ul>
+<li>default: <code>10'000</code></li>
+<li><em>N.B.</em>: this is multiplied by a factor derived from the available free disk space<pre class="giallo" style="color-scheme: light dark; color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);"><code data-lang="shellscript"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">Table</span><span style="color: light-dark(#032F62, #9ECBFF);"> 1.</span><span style="color: light-dark(#032F62, #9ECBFF);"> Example</span><span style="color: light-dark(#032F62, #9ECBFF);"> RateLimitBurst=</span><span style="color: light-dark(#032F62, #9ECBFF);"> rate</span><span style="color: light-dark(#032F62, #9ECBFF);"> modifications</span><span style="color: light-dark(#032F62, #9ECBFF);"> by</span><span style="color: light-dark(#032F62, #9ECBFF);"> the</span><span style="color: light-dark(#032F62, #9ECBFF);"> available</span><span style="color: light-dark(#032F62, #9ECBFF);"> disk</span><span style="color: light-dark(#032F62, #9ECBFF);"> space</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">┌──────────────────────┬──────────────────┐</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">│</span><span style="color: light-dark(#032F62, #9ECBFF);"> Available</span><span style="color: light-dark(#032F62, #9ECBFF);"> Disk</span><span style="color: light-dark(#032F62, #9ECBFF);"> Space</span><span style="color: light-dark(#032F62, #9ECBFF);"> │</span><span style="color: light-dark(#032F62, #9ECBFF);"> Burst</span><span style="color: light-dark(#032F62, #9ECBFF);"> Multiplier</span><span style="color: light-dark(#032F62, #9ECBFF);"> │</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">├──────────────────────┼──────────────────┤</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">│</span><span style="color: light-dark(#D73A49, #F97583);"> &lt;</span><span style="color: light-dark(#032F62, #9ECBFF);">=</span><span style="color: light-dark(#032F62, #9ECBFF);"> 1MB</span><span style="color: light-dark(#032F62, #9ECBFF);">               │</span><span style="color: light-dark(#005CC5, #79B8FF);"> 1</span><span style="color: light-dark(#032F62, #9ECBFF);">                │</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">├──────────────────────┼──────────────────┤</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">│</span><span style="color: light-dark(#D73A49, #F97583);"> &lt;</span><span style="color: light-dark(#032F62, #9ECBFF);">=</span><span style="color: light-dark(#032F62, #9ECBFF);"> 16MB</span><span style="color: light-dark(#032F62, #9ECBFF);">              │</span><span style="color: light-dark(#005CC5, #79B8FF);"> 2</span><span style="color: light-dark(#032F62, #9ECBFF);">                │</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">├──────────────────────┼──────────────────┤</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">│</span><span style="color: light-dark(#D73A49, #F97583);"> &lt;</span><span style="color: light-dark(#032F62, #9ECBFF);">=</span><span style="color: light-dark(#032F62, #9ECBFF);"> 256MB</span><span style="color: light-dark(#032F62, #9ECBFF);">             │</span><span style="color: light-dark(#005CC5, #79B8FF);"> 3</span><span style="color: light-dark(#032F62, #9ECBFF);">                │</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">├──────────────────────┼──────────────────┤</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">│</span><span style="color: light-dark(#D73A49, #F97583);"> &lt;</span><span style="color: light-dark(#032F62, #9ECBFF);">=</span><span style="color: light-dark(#032F62, #9ECBFF);"> 4GB</span><span style="color: light-dark(#032F62, #9ECBFF);">               │</span><span style="color: light-dark(#005CC5, #79B8FF);"> 4</span><span style="color: light-dark(#032F62, #9ECBFF);">                │</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">├──────────────────────┼──────────────────┤</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">│</span><span style="color: light-dark(#D73A49, #F97583);"> &lt;</span><span style="color: light-dark(#032F62, #9ECBFF);">=</span><span style="color: light-dark(#032F62, #9ECBFF);"> 64GB</span><span style="color: light-dark(#032F62, #9ECBFF);">              │</span><span style="color: light-dark(#005CC5, #79B8FF);"> 5</span><span style="color: light-dark(#032F62, #9ECBFF);">                │</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">├──────────────────────┼──────────────────┤</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">│</span><span style="color: light-dark(#D73A49, #F97583);"> &lt;</span><span style="color: light-dark(#032F62, #9ECBFF);">=</span><span style="color: light-dark(#032F62, #9ECBFF);"> 1TB</span><span style="color: light-dark(#032F62, #9ECBFF);">               │</span><span style="color: light-dark(#005CC5, #79B8FF);"> 6</span><span style="color: light-dark(#032F62, #9ECBFF);">                │</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">└──────────────────────┴──────────────────┘</span></span></code></pre></li>
+</ul>
+</li>
+</ul>
+<h2 id="And_these_two_can_be_overridden_for_a_service_unit">And these two can be overridden for a service unit</h2>
+<p><code>LogRateLimitIntervalSec</code> and <code>LogRateLimitBurst</code> are used for that.</p>
+<h1 id="Interesting_behaviour">Interesting behaviour</h1>
+<p>The manner <code>journald</code> handles rate limiting implies a few nuances.</p>
+<h2 id="Nuance_1:_a_service_can_outburst_its_limit">Nuance 1: a service can outburst its limit</h2>
+<p>It's possible for a service to log almost twice its burst limit in a very short span if it clusters messages at the end of one window and the start of the next.</p>
+<br>
+<p>To illustrate this I'll need a small script that generates 2 bursts of messages:<br></p>
+<pre class="giallo" style="color-scheme: light dark; color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);"><code data-lang="shellscript"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">lab:~$</span><span style="color: light-dark(#032F62, #9ECBFF);"> cat</span><span style="color: light-dark(#D73A49, #F97583);"> &lt;&lt;</span><span style="color: light-dark(#032F62, #9ECBFF);">EOF</span><span style="color: light-dark(#D73A49, #F97583);"> &gt;</span><span style="color: light-dark(#032F62, #9ECBFF);"> outburst.sh</span><span> &amp;&amp;</span><span style="color: light-dark(#6F42C1, #B392F0);"> chmod</span><span style="color: light-dark(#032F62, #9ECBFF);"> +x</span><span style="color: light-dark(#032F62, #9ECBFF);"> ./outburst.sh</span></span>
+<span class="giallo-l"><span style="color: light-dark(#032F62, #9ECBFF);">&gt; #!/usr/bin/env bash</span></span>
+<span class="giallo-l"><span style="color: light-dark(#032F62, #9ECBFF);">&gt; interval=&quot;</span><span style="color: light-dark(#005CC5, #79B8FF);">\$</span><span style="color: light-dark(#032F62, #9ECBFF);">1&quot;</span></span>
+<span class="giallo-l"><span style="color: light-dark(#032F62, #9ECBFF);">&gt; burst=&quot;</span><span style="color: light-dark(#005CC5, #79B8FF);">\$</span><span style="color: light-dark(#032F62, #9ECBFF);">2&quot;</span></span>
+<span class="giallo-l"><span style="color: light-dark(#032F62, #9ECBFF);">&gt; echo &quot;spam_0: start window&quot;</span></span>
+<span class="giallo-l"><span style="color: light-dark(#032F62, #9ECBFF);">&gt; sleep </span><span style="color: light-dark(#005CC5, #79B8FF);">\$</span><span style="color: light-dark(#032F62, #9ECBFF);">((</span><span style="color: light-dark(#005CC5, #79B8FF);">\$</span><span style="color: light-dark(#032F62, #9ECBFF);">interval - 1))</span></span>
+<span class="giallo-l"><span style="color: light-dark(#032F62, #9ECBFF);">&gt; for i in </span><span style="color: light-dark(#005CC5, #79B8FF);">\$</span><span style="color: light-dark(#032F62, #9ECBFF);">(seq </span><span style="color: light-dark(#005CC5, #79B8FF);">\$</span><span style="color: light-dark(#032F62, #9ECBFF);">burst); do</span></span>
+<span class="giallo-l"><span style="color: light-dark(#032F62, #9ECBFF);">&gt;   echo spam_</span><span style="color: light-dark(#005CC5, #79B8FF);">\$</span><span style="color: light-dark(#032F62, #9ECBFF);">i;</span></span>
+<span class="giallo-l"><span style="color: light-dark(#032F62, #9ECBFF);">&gt; done</span></span>
+<span class="giallo-l"><span style="color: light-dark(#032F62, #9ECBFF);">&gt; sleep 1</span></span>
+<span class="giallo-l"><span style="color: light-dark(#032F62, #9ECBFF);">&gt; for i in </span><span style="color: light-dark(#005CC5, #79B8FF);">\$</span><span style="color: light-dark(#032F62, #9ECBFF);">(seq </span><span style="color: light-dark(#005CC5, #79B8FF);">\$</span><span style="color: light-dark(#032F62, #9ECBFF);">burst); do</span></span>
+<span class="giallo-l"><span style="color: light-dark(#032F62, #9ECBFF);">&gt;   echo spam_</span><span style="color: light-dark(#005CC5, #79B8FF);">\$</span><span style="color: light-dark(#032F62, #9ECBFF);">i;</span></span>
+<span class="giallo-l"><span style="color: light-dark(#032F62, #9ECBFF);">&gt; done</span></span>
+<span class="giallo-l"><span style="color: light-dark(#032F62, #9ECBFF);">&gt; sleep </span><span style="color: light-dark(#005CC5, #79B8FF);">\$</span><span style="color: light-dark(#032F62, #9ECBFF);">interval</span></span>
+<span class="giallo-l"><span style="color: light-dark(#032F62, #9ECBFF);">&gt; echo &quot;spam_last: message to trigger summary&quot;</span></span>
+<span class="giallo-l"><span style="color: light-dark(#032F62, #9ECBFF);">&gt; EOF</span></span></code></pre>
+<p>So the message stream for <code>interval=5</code> and <code>burst=5</code> will look like this:</p>
+<ol>
+<li>"spam_0: start window"</li>
+<li>sleep for 4 seconds</li>
+<li>the first burst: <code>spam_1</code>, <code>spam_2</code>, ..., <code>spam_5</code></li>
+<li>sleep for 1 second to wait for the current window end</li>
+<li>the second burst: <code>spam_1</code>, ..., <code>spam_5</code></li>
+<li>sleep for 5 seconds to wait for yet another window end</li>
+<li>a message to trigger summary</li>
+</ol>
+<br>
+<p>I'll also need to calculate an approximation of the actual burst limit multiplied by the factor derived from the free space. Let's take the amount of 'free' space available to the persistent system journal from the logs of the <code>journald</code> itself:<br></p>
+<pre class="giallo" style="color-scheme: light dark; color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);"><code data-lang="shellscript"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">lab:~$</span><span style="color: light-dark(#032F62, #9ECBFF);"> journalctl</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">b</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">u</span><span style="color: light-dark(#032F62, #9ECBFF);"> systemd-journald.service</span><span style="color: light-dark(#D73A49, #F97583);"> |</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">&gt;</span><span style="color: light-dark(#6F42C1, #B392F0);"> grep</span><span style="color: light-dark(#032F62, #9ECBFF);"> System</span><span style="color: light-dark(#D73A49, #F97583);"> |</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">&gt;</span><span style="color: light-dark(#6F42C1, #B392F0);"> grep</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">oE</span><span style="color: light-dark(#032F62, #9ECBFF);"> &quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">is.*</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">is</span><span style="color: light-dark(#032F62, #9ECBFF);"> 47.3M,</span><span style="color: light-dark(#032F62, #9ECBFF);"> max</span><span style="color: light-dark(#032F62, #9ECBFF);"> 1.8G,</span><span style="color: light-dark(#032F62, #9ECBFF);"> 1.7G</span><span style="color: light-dark(#032F62, #9ECBFF);"> free.</span></span></code></pre>
+<p>Seems like it's somewhere near <code>1700M</code>.</p>
+<br>
+<p>Now let's calculate the actual burst limit for our <code>burst=5</code>. From the table no. 1 above (you can also find it in <code>man 5 journald.conf | grep -A15 "Table 1"</code>) we can see that the multiplier starts with 1 and increments by one for each power of 16 (in <code>M</code> units). It means that I need to take <code>log16</code> of <code>1700</code> and add the starting <code>1</code>, that will be the factor:<br></p>
+<pre class="giallo" style="color-scheme: light dark; color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);"><code data-lang="shellscript"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">lab:~$</span><span style="color: light-dark(#032F62, #9ECBFF);"> echo</span><span style="color: light-dark(#032F62, #9ECBFF);"> &quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">(l(1700)/l(16) + 1) * 5</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span style="color: light-dark(#D73A49, #F97583);"> |</span><span style="color: light-dark(#6F42C1, #B392F0);"> bc</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">l</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">18.41414878878133013000</span></span></code></pre>
+<p>Let's round it down to 18.</p>
+<blockquote>
+<p><strong>[!] UPD:</strong> I was slightly wrong above while trying to derive the formula from the table alone, I've done it with high precision doubles while in reality <code>journald</code> uses much more harsh integer arithmetics:<br>
+<a rel="external" href="https://github.com/systemd/systemd/blob/v255/src/journal/journald-rate-limit.c#L159-L185">systemd(v255):/src/journal/journald-rate-limit.c#159-185</a></p>
+<pre class="giallo" style="color-scheme: light dark; color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);"><code data-lang="c"><span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">//</span><span style="color: light-dark(#6A737D, #6A737D);"> my 1.7G becomes 1.7*2^30 bytes, thus k = 30</span></span>
+<span class="giallo-l"><span>k </span><span style="color: light-dark(#D73A49, #F97583);">=</span><span style="color: light-dark(#6F42C1, #B392F0);"> log2u64</span><span>(</span><span>available</span><span>)</span><span>;</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">if</span><span> (</span><span>k </span><span style="color: light-dark(#D73A49, #F97583);">&lt;=</span><span style="color: light-dark(#005CC5, #79B8FF);"> 20</span><span>)</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">  return</span><span> burst</span><span>;</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">//</span><span style="color: light-dark(#6A737D, #6A737D);"> 5 * (30 - 16) / 4 = 5 * 14 / 4 = 35 / 2 = 17</span></span>
+<span class="giallo-l"><span>burst </span><span style="color: light-dark(#D73A49, #F97583);">=</span><span> (</span><span>burst </span><span style="color: light-dark(#D73A49, #F97583);">*</span><span> (</span><span>k</span><span style="color: light-dark(#D73A49, #F97583);">-</span><span style="color: light-dark(#005CC5, #79B8FF);">16</span><span>)</span><span>)</span><span style="color: light-dark(#D73A49, #F97583);"> /</span><span style="color: light-dark(#005CC5, #79B8FF);"> 4</span><span>;</span></span></code></pre>
+<p>So the actual burst limit <code>journald</code> will apply to us is 17, not 18.</p>
+</blockquote>
+<br>
+<p>And here's the proof of concept:<br></p>
+<pre class="giallo" style="color-scheme: light dark; color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);"><code data-lang="shellscript"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">lab:~$</span><span style="color: light-dark(#032F62, #9ECBFF);"> sudo</span><span style="color: light-dark(#032F62, #9ECBFF);"> systemd-run</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">u</span><span style="color: light-dark(#032F62, #9ECBFF);"> outburst</span><span style="color: light-dark(#005CC5, #79B8FF);"> \</span></span>
+<span class="giallo-l"><span>&gt;</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">p</span><span style="color: light-dark(#032F62, #9ECBFF);"> LogRateLimitIntervalSec=</span><span style="color: light-dark(#005CC5, #79B8FF);">5</span><span style="color: light-dark(#005CC5, #79B8FF);"> \</span></span>
+<span class="giallo-l"><span>&gt;</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">p</span><span style="color: light-dark(#032F62, #9ECBFF);"> LogRateLimitBurst=</span><span style="color: light-dark(#005CC5, #79B8FF);">5</span><span style="color: light-dark(#005CC5, #79B8FF);"> \</span></span>
+<span class="giallo-l"><span>&gt;</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-</span><span style="color: light-dark(#032F62, #9ECBFF);"> ./outburst.sh</span><span style="color: light-dark(#005CC5, #79B8FF);"> 5</span><span style="color: light-dark(#005CC5, #79B8FF);"> 18</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">Running</span><span style="color: light-dark(#032F62, #9ECBFF);"> as</span><span style="color: light-dark(#032F62, #9ECBFF);"> unit:</span><span style="color: light-dark(#032F62, #9ECBFF);"> outburst.service</span><span>;</span><span style="color: light-dark(#6F42C1, #B392F0);"> invocation</span><span style="color: light-dark(#032F62, #9ECBFF);"> ID:</span><span style="color: light-dark(#032F62, #9ECBFF);"> 76ee99a61e2a44378e91fa54f1bb9a0c</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">lab:~$</span><span style="color: light-dark(#032F62, #9ECBFF);"> journalctl</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">u</span><span style="color: light-dark(#032F62, #9ECBFF);"> outburst</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-no-pager</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">o</span><span style="color: light-dark(#032F62, #9ECBFF);"> short-monotonic</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-no-hostname</span></span>
+<span class="giallo-l"><span>[</span><span>  119.646367</span><span>]</span><span> systemd</span><span>[</span><span>1</span><span>]</span><span>: Started outburst.service - /home/lab/./outburst.sh 5 18.</span></span>
+<span class="giallo-l" style="background-color: light-dark(#F6F8FA, #2B3036);"><span>[</span><span>  119.648844</span><span>]</span><span> outburst.sh</span><span>[</span><span>1023</span><span>]</span><span>: spam_0: start window</span></span>
+<span class="giallo-l"><span>[</span><span>  123.652193</span><span>]</span><span> outburst.sh</span><span>[</span><span>1023</span><span>]</span><span>: spam_1</span></span>
+<span class="giallo-l"><span>[</span><span>  123.652193</span><span>]</span><span> outburst.sh</span><span>[</span><span>1023</span><span>]</span><span>: spam_2</span></span>
+<span class="giallo-l"><span>[</span><span>  123.652193</span><span>]</span><span> outburst.sh</span><span>[</span><span>1023</span><span>]</span><span>: spam_3</span></span>
+<span class="giallo-l"><span>[</span><span>  123.652193</span><span>]</span><span> outburst.sh</span><span>[</span><span>1023</span><span>]</span><span>: spam_4</span></span>
+<span class="giallo-l"><span>[</span><span>  123.652193</span><span>]</span><span> outburst.sh</span><span>[</span><span>1023</span><span>]</span><span>: spam_5</span></span>
+<span class="giallo-l"><span>[</span><span>  123.652193</span><span>]</span><span> outburst.sh</span><span>[</span><span>1023</span><span>]</span><span>: spam_6</span></span>
+<span class="giallo-l"><span>[</span><span>  123.652193</span><span>]</span><span> outburst.sh</span><span>[</span><span>1023</span><span>]</span><span>: spam_7</span></span>
+<span class="giallo-l"><span>[</span><span>  123.652193</span><span>]</span><span> outburst.sh</span><span>[</span><span>1023</span><span>]</span><span>: spam_8</span></span>
+<span class="giallo-l"><span>[</span><span>  123.652193</span><span>]</span><span> outburst.sh</span><span>[</span><span>1023</span><span>]</span><span>: spam_9</span></span>
+<span class="giallo-l"><span>[</span><span>  123.652193</span><span>]</span><span> outburst.sh</span><span>[</span><span>1023</span><span>]</span><span>: spam_10</span></span>
+<span class="giallo-l"><span>[</span><span>  123.652193</span><span>]</span><span> outburst.sh</span><span>[</span><span>1023</span><span>]</span><span>: spam_11</span></span>
+<span class="giallo-l"><span>[</span><span>  123.652193</span><span>]</span><span> outburst.sh</span><span>[</span><span>1023</span><span>]</span><span>: spam_12</span></span>
+<span class="giallo-l"><span>[</span><span>  123.652601</span><span>]</span><span> outburst.sh</span><span>[</span><span>1023</span><span>]</span><span>: spam_13</span></span>
+<span class="giallo-l"><span>[</span><span>  123.652601</span><span>]</span><span> outburst.sh</span><span>[</span><span>1023</span><span>]</span><span>: spam_14</span></span>
+<span class="giallo-l"><span>[</span><span>  123.652601</span><span>]</span><span> outburst.sh</span><span>[</span><span>1023</span><span>]</span><span>: spam_15</span></span>
+<span class="giallo-l"><span>[</span><span>  123.652601</span><span>]</span><span> outburst.sh</span><span>[</span><span>1023</span><span>]</span><span>: spam_16</span></span>
+<span class="giallo-l" style="background-color: light-dark(#F6F8FA, #2B3036);"><span>[</span><span>  124.654389</span><span>]</span><span> systemd-journald</span><span>[</span><span>332</span><span>]</span><span>: </span><span>[</span><span>🡕</span><span>]</span><span> Suppressed 2 messages from outburst.service</span></span>
+<span class="giallo-l" style="background-color: light-dark(#F6F8FA, #2B3036);"><span>[</span><span>  124.654389</span><span>]</span><span> outburst.sh</span><span>[</span><span>1023</span><span>]</span><span>: spam_1</span></span>
+<span class="giallo-l"><span>[</span><span>  124.654389</span><span>]</span><span> outburst.sh</span><span>[</span><span>1023</span><span>]</span><span>: spam_2</span></span>
+<span class="giallo-l"><span>[</span><span>  124.654389</span><span>]</span><span> outburst.sh</span><span>[</span><span>1023</span><span>]</span><span>: spam_3</span></span>
+<span class="giallo-l"><span>[</span><span>  124.654389</span><span>]</span><span> outburst.sh</span><span>[</span><span>1023</span><span>]</span><span>: spam_4</span></span>
+<span class="giallo-l"><span>[</span><span>  124.654389</span><span>]</span><span> outburst.sh</span><span>[</span><span>1023</span><span>]</span><span>: spam_5</span></span>
+<span class="giallo-l"><span>[</span><span>  124.654389</span><span>]</span><span> outburst.sh</span><span>[</span><span>1023</span><span>]</span><span>: spam_6</span></span>
+<span class="giallo-l"><span>[</span><span>  124.654389</span><span>]</span><span> outburst.sh</span><span>[</span><span>1023</span><span>]</span><span>: spam_7</span></span>
+<span class="giallo-l"><span>[</span><span>  124.654389</span><span>]</span><span> outburst.sh</span><span>[</span><span>1023</span><span>]</span><span>: spam_8</span></span>
+<span class="giallo-l"><span>[</span><span>  124.654389</span><span>]</span><span> outburst.sh</span><span>[</span><span>1023</span><span>]</span><span>: spam_9</span></span>
+<span class="giallo-l"><span>[</span><span>  124.654389</span><span>]</span><span> outburst.sh</span><span>[</span><span>1023</span><span>]</span><span>: spam_10</span></span>
+<span class="giallo-l"><span>[</span><span>  124.654389</span><span>]</span><span> outburst.sh</span><span>[</span><span>1023</span><span>]</span><span>: spam_11</span></span>
+<span class="giallo-l"><span>[</span><span>  124.654389</span><span>]</span><span> outburst.sh</span><span>[</span><span>1023</span><span>]</span><span>: spam_12</span></span>
+<span class="giallo-l"><span>[</span><span>  124.654389</span><span>]</span><span> outburst.sh</span><span>[</span><span>1023</span><span>]</span><span>: spam_13</span></span>
+<span class="giallo-l"><span>[</span><span>  124.654389</span><span>]</span><span> outburst.sh</span><span>[</span><span>1023</span><span>]</span><span>: spam_14</span></span>
+<span class="giallo-l"><span>[</span><span>  124.654389</span><span>]</span><span> outburst.sh</span><span>[</span><span>1023</span><span>]</span><span>: spam_15</span></span>
+<span class="giallo-l"><span>[</span><span>  124.654777</span><span>]</span><span> outburst.sh</span><span>[</span><span>1023</span><span>]</span><span>: spam_16</span></span>
+<span class="giallo-l"><span>[</span><span>  124.654777</span><span>]</span><span> outburst.sh</span><span>[</span><span>1023</span><span>]</span><span>: spam_17</span></span>
+<span class="giallo-l" style="background-color: light-dark(#F6F8FA, #2B3036);"><span>[</span><span>  129.655378</span><span>]</span><span> systemd-journald</span><span>[</span><span>332</span><span>]</span><span>: </span><span>[</span><span>🡕</span><span>]</span><span> Suppressed 1 messages from outburst.service</span></span>
+<span class="giallo-l" style="background-color: light-dark(#F6F8FA, #2B3036);"><span>[</span><span>  129.655378</span><span>]</span><span> outburst.sh</span><span>[</span><span>1023</span><span>]</span><span>: spam_last: message to trigger summary</span></span>
+<span class="giallo-l"><span>[</span><span>  129.655882</span><span>]</span><span> systemd</span><span>[</span><span>1</span><span>]</span><span>: outburst.service: Deactivated successfully.</span></span></code></pre>
+<p>As we can see in just <strong>two</strong> seconds (<code>123-&gt;124</code>) our service successfully burst 34 messages, that's almost twice the actual burst limit (~18).</p>
+<blockquote>
+<p><strong>[!] UPD:</strong> in an UPD above I've already corrected myself, the actual burst limit was 17, not ~18. That means that our service has indeed burst exactly twice the actual burst limit.</p>
+</blockquote>
+<h2 id="Nuance_2:_a_suppressed_summary_message_can_be_lost">Nuance 2: a suppressed summary message can be lost</h2>
+<p>As <code>journald</code> lazily emits the summary message regarding suppressed messages, the journal of a service that has just hit the burst limit and went silent since will not have the summary message in it.</p>
+<pre class="giallo" style="color-scheme: light dark; color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);"><code data-lang="shellscript"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">lab:~$</span><span style="color: light-dark(#032F62, #9ECBFF);"> cat</span><span style="color: light-dark(#D73A49, #F97583);"> &lt;&lt;</span><span style="color: light-dark(#032F62, #9ECBFF);">EOF</span><span style="color: light-dark(#D73A49, #F97583);"> &gt;</span><span style="color: light-dark(#032F62, #9ECBFF);"> single_burst.sh</span><span> &amp;&amp;</span><span style="color: light-dark(#6F42C1, #B392F0);"> chmod</span><span style="color: light-dark(#032F62, #9ECBFF);"> +x</span><span style="color: light-dark(#032F62, #9ECBFF);"> ./single_burst.sh</span></span>
+<span class="giallo-l"><span style="color: light-dark(#032F62, #9ECBFF);">&gt; #!/usr/bin/env bash</span></span>
+<span class="giallo-l"><span style="color: light-dark(#032F62, #9ECBFF);">&gt; burst=&quot;</span><span style="color: light-dark(#005CC5, #79B8FF);">\$</span><span style="color: light-dark(#032F62, #9ECBFF);">1&quot;</span></span>
+<span class="giallo-l"><span style="color: light-dark(#032F62, #9ECBFF);">&gt; for i in </span><span style="color: light-dark(#005CC5, #79B8FF);">\$</span><span style="color: light-dark(#032F62, #9ECBFF);">(seq </span><span style="color: light-dark(#005CC5, #79B8FF);">\$</span><span style="color: light-dark(#032F62, #9ECBFF);">burst); do</span></span>
+<span class="giallo-l"><span style="color: light-dark(#032F62, #9ECBFF);">&gt;   echo spam_</span><span style="color: light-dark(#005CC5, #79B8FF);">\$</span><span style="color: light-dark(#032F62, #9ECBFF);">i;</span></span>
+<span class="giallo-l"><span style="color: light-dark(#032F62, #9ECBFF);">&gt; done</span></span>
+<span class="giallo-l"><span style="color: light-dark(#032F62, #9ECBFF);">&gt; EOF</span></span></code></pre>
+<p>Let's run it:</p>
+<pre class="giallo" style="color-scheme: light dark; color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);"><code data-lang="shellscript"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">lab:~$</span><span style="color: light-dark(#032F62, #9ECBFF);"> sudo</span><span style="color: light-dark(#032F62, #9ECBFF);"> systemd-run</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">u</span><span style="color: light-dark(#032F62, #9ECBFF);"> lost-summary</span><span style="color: light-dark(#005CC5, #79B8FF);"> \</span></span>
+<span class="giallo-l"><span>&gt;</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">p</span><span style="color: light-dark(#032F62, #9ECBFF);"> LogRateLimitIntervalSec=</span><span style="color: light-dark(#005CC5, #79B8FF);">5</span><span style="color: light-dark(#005CC5, #79B8FF);"> \</span></span>
+<span class="giallo-l"><span>&gt;</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">p</span><span style="color: light-dark(#032F62, #9ECBFF);"> LogRateLimitBurst=</span><span style="color: light-dark(#005CC5, #79B8FF);">2</span><span style="color: light-dark(#005CC5, #79B8FF);"> \</span></span>
+<span class="giallo-l" style="background-color: light-dark(#F6F8FA, #2B3036);"><span>&gt;</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-</span><span style="color: light-dark(#032F62, #9ECBFF);"> ./single_burst.sh</span><span style="color: light-dark(#005CC5, #79B8FF);"> 100</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">Running</span><span style="color: light-dark(#032F62, #9ECBFF);"> as</span><span style="color: light-dark(#032F62, #9ECBFF);"> unit:</span><span style="color: light-dark(#032F62, #9ECBFF);"> lost-summary.service</span><span>;</span><span style="color: light-dark(#6F42C1, #B392F0);"> invocation</span><span style="color: light-dark(#032F62, #9ECBFF);"> ID:</span><span style="color: light-dark(#032F62, #9ECBFF);"> cd56bbaa472f4f998759de0fea6fe0de</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">lab:~$</span><span style="color: light-dark(#032F62, #9ECBFF);"> sleep</span><span style="color: light-dark(#005CC5, #79B8FF);"> 5</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">lab:~$</span><span style="color: light-dark(#032F62, #9ECBFF);"> journalctl</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">u</span><span style="color: light-dark(#032F62, #9ECBFF);"> lost-summary</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-no-pager</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-no-hostname</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">o</span><span style="color: light-dark(#032F62, #9ECBFF);"> short-monotonic</span></span>
+<span class="giallo-l"><span>[</span><span> 3138.126356</span><span>]</span><span> systemd</span><span>[</span><span>1</span><span>]</span><span>: Started lost-summary.service - /home/lab/./single_burst.sh 100.</span></span>
+<span class="giallo-l"><span>[</span><span> 3138.127663</span><span>]</span><span> single_burst.sh</span><span>[</span><span>1313</span><span>]</span><span>: spam_1</span></span>
+<span class="giallo-l"><span>[</span><span> 3138.127663</span><span>]</span><span> single_burst.sh</span><span>[</span><span>1313</span><span>]</span><span>: spam_2</span></span>
+<span class="giallo-l"><span>[</span><span> 3138.127663</span><span>]</span><span> single_burst.sh</span><span>[</span><span>1313</span><span>]</span><span>: spam_3</span></span>
+<span class="giallo-l"><span>[</span><span> 3138.127663</span><span>]</span><span> single_burst.sh</span><span>[</span><span>1313</span><span>]</span><span>: spam_4</span></span>
+<span class="giallo-l"><span>[</span><span> 3138.127853</span><span>]</span><span> single_burst.sh</span><span>[</span><span>1313</span><span>]</span><span>: spam_5</span></span>
+<span class="giallo-l"><span>[</span><span> 3138.127853</span><span>]</span><span> single_burst.sh</span><span>[</span><span>1313</span><span>]</span><span>: spam_6</span></span>
+<span class="giallo-l"><span>[</span><span> 3138.127853</span><span>]</span><span> single_burst.sh</span><span>[</span><span>1313</span><span>]</span><span>: spam_7</span></span>
+<span class="giallo-l"><span>[</span><span> 3138.128875</span><span>]</span><span> systemd</span><span>[</span><span>1</span><span>]</span><span>: lost-summary.service: Deactivated successfully.</span></span></code></pre>
+<p>See? <strong>No summary!</strong></p>
+<br>
+<p>But until we <code>systemctl restart systemd-journald</code> we still can trigger this summary, we just need another message:<br></p>
+<pre class="giallo" style="color-scheme: light dark; color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);"><code data-lang="shellscript"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">lab:~$</span><span style="color: light-dark(#032F62, #9ECBFF);"> sudo</span><span style="color: light-dark(#032F62, #9ECBFF);"> systemd-run</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">u</span><span style="color: light-dark(#032F62, #9ECBFF);"> lost-summary</span><span style="color: light-dark(#005CC5, #79B8FF);"> \</span></span>
+<span class="giallo-l"><span>&gt;</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">p</span><span style="color: light-dark(#032F62, #9ECBFF);"> LogRateLimitIntervalSec=</span><span style="color: light-dark(#005CC5, #79B8FF);">5</span><span style="color: light-dark(#005CC5, #79B8FF);"> \</span></span>
+<span class="giallo-l"><span>&gt;</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">p</span><span style="color: light-dark(#032F62, #9ECBFF);"> LogRateLimitBurst=</span><span style="color: light-dark(#005CC5, #79B8FF);">2</span><span style="color: light-dark(#005CC5, #79B8FF);"> \</span></span>
+<span class="giallo-l" style="background-color: light-dark(#F6F8FA, #2B3036);"><span>&gt;</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-</span><span style="color: light-dark(#032F62, #9ECBFF);"> ./single_burst.sh</span><span style="color: light-dark(#005CC5, #79B8FF);"> 1</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">Running</span><span style="color: light-dark(#032F62, #9ECBFF);"> as</span><span style="color: light-dark(#032F62, #9ECBFF);"> unit:</span><span style="color: light-dark(#032F62, #9ECBFF);"> lost-summary.service</span><span>;</span><span style="color: light-dark(#6F42C1, #B392F0);"> invocation</span><span style="color: light-dark(#032F62, #9ECBFF);"> ID:</span><span style="color: light-dark(#032F62, #9ECBFF);"> 53d9b963fa1c43928128b0c77c77f905</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">lab:~$</span><span style="color: light-dark(#032F62, #9ECBFF);"> journalctl</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">u</span><span style="color: light-dark(#032F62, #9ECBFF);"> lost-summary</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-no-pager</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-no-hostname</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">o</span><span style="color: light-dark(#032F62, #9ECBFF);"> short-monotonic</span></span>
+<span class="giallo-l"><span>[</span><span> 3138.126356</span><span>]</span><span> systemd</span><span>[</span><span>1</span><span>]</span><span>: Started lost-summary.service - /home/lab/./single_burst.sh 100.</span></span>
+<span class="giallo-l"><span>[</span><span> 3138.127663</span><span>]</span><span> single_burst.sh</span><span>[</span><span>1313</span><span>]</span><span>: spam_1</span></span>
+<span class="giallo-l"><span>[</span><span> 3138.127663</span><span>]</span><span> single_burst.sh</span><span>[</span><span>1313</span><span>]</span><span>: spam_2</span></span>
+<span class="giallo-l"><span>[</span><span> 3138.127663</span><span>]</span><span> single_burst.sh</span><span>[</span><span>1313</span><span>]</span><span>: spam_3</span></span>
+<span class="giallo-l"><span>[</span><span> 3138.127663</span><span>]</span><span> single_burst.sh</span><span>[</span><span>1313</span><span>]</span><span>: spam_4</span></span>
+<span class="giallo-l"><span>[</span><span> 3138.127853</span><span>]</span><span> single_burst.sh</span><span>[</span><span>1313</span><span>]</span><span>: spam_5</span></span>
+<span class="giallo-l"><span>[</span><span> 3138.127853</span><span>]</span><span> single_burst.sh</span><span>[</span><span>1313</span><span>]</span><span>: spam_6</span></span>
+<span class="giallo-l"><span>[</span><span> 3138.127853</span><span>]</span><span> single_burst.sh</span><span>[</span><span>1313</span><span>]</span><span>: spam_7</span></span>
+<span class="giallo-l"><span>[</span><span> 3138.128875</span><span>]</span><span> systemd</span><span>[</span><span>1</span><span>]</span><span>: lost-summary.service: Deactivated successfully.</span></span>
+<span class="giallo-l"><span>[</span><span> 3331.455106</span><span>]</span><span> systemd</span><span>[</span><span>1</span><span>]</span><span>: Started lost-summary.service - /home/lab/./single_burst.sh 1.</span></span>
+<span class="giallo-l" style="background-color: light-dark(#F6F8FA, #2B3036);"><span>[</span><span> 3331.456261</span><span>]</span><span> systemd-journald</span><span>[</span><span>332</span><span>]</span><span>: </span><span>[</span><span>🡕</span><span>]</span><span> Suppressed 93 messages from lost-summary.service</span></span>
+<span class="giallo-l" style="background-color: light-dark(#F6F8FA, #2B3036);"><span>[</span><span> 3331.456261</span><span>]</span><span> single_burst.sh</span><span>[</span><span>1343</span><span>]</span><span>: spam_1</span></span>
+<span class="giallo-l"><span>[</span><span> 3331.457220</span><span>]</span><span> systemd</span><span>[</span><span>1</span><span>]</span><span>: lost-summary.service: Deactivated successfully.</span></span></code></pre>
+<p>Look at the monotonic timestamps: <code>[3138]-&gt;[3331]</code>, all this time <code>journald</code> has been storing the counter for the suppressed messages.</p>
+<br>
+<p>For the last demonstration, let's do the same thing but with <code>systemctl restart systemd-journald</code> to see whether we'll lose the summary message.</p>
+<pre class="giallo" style="color-scheme: light dark; color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);"><code data-lang="shellscript"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">lab:~$</span><span style="color: light-dark(#032F62, #9ECBFF);"> sudo</span><span style="color: light-dark(#032F62, #9ECBFF);"> systemd-run</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">u</span><span style="color: light-dark(#032F62, #9ECBFF);"> permanently-lost-summary</span><span style="color: light-dark(#005CC5, #79B8FF);"> \</span></span>
+<span class="giallo-l" style="background-color: light-dark(#F6F8FA, #2B3036);"><span>&gt;</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">p</span><span style="color: light-dark(#032F62, #9ECBFF);"> LogRateLimitIntervalSec=</span><span style="color: light-dark(#005CC5, #79B8FF);">5</span><span style="color: light-dark(#005CC5, #79B8FF);"> \</span></span>
+<span class="giallo-l" style="background-color: light-dark(#F6F8FA, #2B3036);"><span>&gt;</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">p</span><span style="color: light-dark(#032F62, #9ECBFF);"> LogRateLimitBurst=</span><span style="color: light-dark(#005CC5, #79B8FF);">1</span><span style="color: light-dark(#005CC5, #79B8FF);"> \</span></span>
+<span class="giallo-l" style="background-color: light-dark(#F6F8FA, #2B3036);"><span>&gt;</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-</span><span style="color: light-dark(#032F62, #9ECBFF);"> ./single_burst.sh</span><span style="color: light-dark(#005CC5, #79B8FF);"> 100</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">Running</span><span style="color: light-dark(#032F62, #9ECBFF);"> as</span><span style="color: light-dark(#032F62, #9ECBFF);"> unit:</span><span style="color: light-dark(#032F62, #9ECBFF);"> permanently-lost-summary.service</span><span>;</span><span style="color: light-dark(#6F42C1, #B392F0);"> invocation</span><span style="color: light-dark(#032F62, #9ECBFF);"> ID:</span><span style="color: light-dark(#032F62, #9ECBFF);"> 237e351b0208457587b1b8542b48f182</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">lab:~$</span><span style="color: light-dark(#032F62, #9ECBFF);"> sleep</span><span style="color: light-dark(#005CC5, #79B8FF);"> 5</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">lab:~$</span><span style="color: light-dark(#032F62, #9ECBFF);"> journalctl</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">u</span><span style="color: light-dark(#032F62, #9ECBFF);"> permanently-lost-summary.service</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">o</span><span style="color: light-dark(#032F62, #9ECBFF);"> short-monotonic</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-no-hostname</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-no-pager</span></span>
+<span class="giallo-l"><span>[</span><span> 4238.524797</span><span>]</span><span> systemd</span><span>[</span><span>1</span><span>]</span><span>: Started permanently-lost-summary.service - /home/lab/./single_burst.sh 100.</span></span>
+<span class="giallo-l"><span>[</span><span> 4238.527455</span><span>]</span><span> single_burst.sh</span><span>[</span><span>1484</span><span>]</span><span>: spam_1</span></span>
+<span class="giallo-l"><span>[</span><span> 4238.527455</span><span>]</span><span> single_burst.sh</span><span>[</span><span>1484</span><span>]</span><span>: spam_2</span></span>
+<span class="giallo-l"><span>[</span><span> 4238.527455</span><span>]</span><span> single_burst.sh</span><span>[</span><span>1484</span><span>]</span><span>: spam_3</span></span>
+<span class="giallo-l"><span>[</span><span> 4238.529579</span><span>]</span><span> systemd</span><span>[</span><span>1</span><span>]</span><span>: permanently-lost-summary.service: Deactivated successfully.</span></span></code></pre>
+<p>No summary as expected, let's restart <code>journald</code>:</p>
+<pre class="giallo" style="color-scheme: light dark; color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);"><code data-lang="shellscript"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">lab:~$</span><span style="color: light-dark(#032F62, #9ECBFF);"> sudo</span><span style="color: light-dark(#032F62, #9ECBFF);"> systemctl</span><span style="color: light-dark(#032F62, #9ECBFF);"> restart</span><span style="color: light-dark(#032F62, #9ECBFF);"> systemd-journald</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">lab:~$</span><span style="color: light-dark(#032F62, #9ECBFF);"> journalctl</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">u</span><span style="color: light-dark(#032F62, #9ECBFF);"> permanently-lost-summary.service</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">o</span><span style="color: light-dark(#032F62, #9ECBFF);"> short-monotonic</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-no-hostname</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-no-pager</span></span>
+<span class="giallo-l"><span>[</span><span> 4238.524797</span><span>]</span><span> systemd</span><span>[</span><span>1</span><span>]</span><span>: Started permanently-lost-summary.service - /home/lab/./single_burst.sh 100.</span></span>
+<span class="giallo-l"><span>[</span><span> 4238.527455</span><span>]</span><span> single_burst.sh</span><span>[</span><span>1484</span><span>]</span><span>: spam_1</span></span>
+<span class="giallo-l"><span>[</span><span> 4238.527455</span><span>]</span><span> single_burst.sh</span><span>[</span><span>1484</span><span>]</span><span>: spam_2</span></span>
+<span class="giallo-l"><span>[</span><span> 4238.527455</span><span>]</span><span> single_burst.sh</span><span>[</span><span>1484</span><span>]</span><span>: spam_3</span></span>
+<span class="giallo-l"><span>[</span><span> 4238.529579</span><span>]</span><span> systemd</span><span>[</span><span>1</span><span>]</span><span>: permanently-lost-summary.service: Deactivated successfully.</span></span></code></pre>
+<p>This proves that <code>journald</code> doesn't flush or dump the suppressed summary messages.
+But maybe it stores it somewhere...? Let's check:</p>
+<pre class="giallo" style="color-scheme: light dark; color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);"><code data-lang="shellscript"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">lab:~$</span><span style="color: light-dark(#032F62, #9ECBFF);"> sudo</span><span style="color: light-dark(#032F62, #9ECBFF);"> systemd-run</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">u</span><span style="color: light-dark(#032F62, #9ECBFF);"> permanently-lost-summary</span><span style="color: light-dark(#005CC5, #79B8FF);"> \</span></span>
+<span class="giallo-l"><span>&gt;</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">p</span><span style="color: light-dark(#032F62, #9ECBFF);"> LogRateLimitIntervalSec=</span><span style="color: light-dark(#005CC5, #79B8FF);">5</span><span style="color: light-dark(#005CC5, #79B8FF);"> \</span></span>
+<span class="giallo-l"><span>&gt;</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">p</span><span style="color: light-dark(#032F62, #9ECBFF);"> LogRateLimitBurst=</span><span style="color: light-dark(#005CC5, #79B8FF);">1</span><span style="color: light-dark(#005CC5, #79B8FF);"> \</span></span>
+<span class="giallo-l"><span>&gt;</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-</span><span style="color: light-dark(#032F62, #9ECBFF);"> ./single_burst.sh</span><span style="color: light-dark(#005CC5, #79B8FF);"> 100</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">Running</span><span style="color: light-dark(#032F62, #9ECBFF);"> as</span><span style="color: light-dark(#032F62, #9ECBFF);"> unit:</span><span style="color: light-dark(#032F62, #9ECBFF);"> permanently-lost-summary.service</span><span>;</span><span style="color: light-dark(#6F42C1, #B392F0);"> invocation</span><span style="color: light-dark(#032F62, #9ECBFF);"> ID:</span><span style="color: light-dark(#032F62, #9ECBFF);"> 5d22e3bde918429486990feefc5623a5</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">lab:~$</span><span style="color: light-dark(#032F62, #9ECBFF);"> journalctl</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">u</span><span style="color: light-dark(#032F62, #9ECBFF);"> permanently-lost-summary.service</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">o</span><span style="color: light-dark(#032F62, #9ECBFF);"> short-monotonic</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-no-hostname</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-no-pager</span></span>
+<span class="giallo-l"><span>[</span><span> 4238.524797</span><span>]</span><span> systemd</span><span>[</span><span>1</span><span>]</span><span>: Started permanently-lost-summary.service - /home/lab/./single_burst.sh 100.</span></span>
+<span class="giallo-l"><span>[</span><span> 4238.527455</span><span>]</span><span> single_burst.sh</span><span>[</span><span>1484</span><span>]</span><span>: spam_1</span></span>
+<span class="giallo-l"><span>[</span><span> 4238.527455</span><span>]</span><span> single_burst.sh</span><span>[</span><span>1484</span><span>]</span><span>: spam_2</span></span>
+<span class="giallo-l"><span>[</span><span> 4238.527455</span><span>]</span><span> single_burst.sh</span><span>[</span><span>1484</span><span>]</span><span>: spam_3</span></span>
+<span class="giallo-l"><span>[</span><span> 4238.529579</span><span>]</span><span> systemd</span><span>[</span><span>1</span><span>]</span><span>: permanently-lost-summary.service: Deactivated successfully.</span></span>
+<span class="giallo-l"><span>[</span><span> 4321.417842</span><span>]</span><span> systemd</span><span>[</span><span>1</span><span>]</span><span>: Started permanently-lost-summary.service - /home/lab/./single_burst.sh 100.</span></span>
+<span class="giallo-l"><span>[</span><span> 4321.421787</span><span>]</span><span> single_burst.sh</span><span>[</span><span>1541</span><span>]</span><span>: spam_1</span></span>
+<span class="giallo-l"><span>[</span><span> 4321.421787</span><span>]</span><span> single_burst.sh</span><span>[</span><span>1541</span><span>]</span><span>: spam_2</span></span>
+<span class="giallo-l"><span>[</span><span> 4321.421787</span><span>]</span><span> single_burst.sh</span><span>[</span><span>1541</span><span>]</span><span>: spam_3</span></span>
+<span class="giallo-l"><span>[</span><span> 4321.422707</span><span>]</span><span> systemd</span><span>[</span><span>1</span><span>]</span><span>: permanently-lost-summary.service: Deactivated successfully.</span></span></code></pre>
+<p>Nope, no summary message. That's it.</p>
+<blockquote>
+<p><strong>[!] UPD:</strong> there's one more case worth highlighting when <code>journald</code> can loose suppressed summary messages much more often than the restart happens.
+As the number of simultaneously maintained rate limit groups in <code>journald</code> is finite, it vacuums old groups which leads to lost summary messages.</p>
+<br>
+<p>Every time a new rate limit group needs to be created <code>journald</code> does this vacuuming:<br>
+<a rel="external" href="https://github.com/systemd/systemd/blob/v255/src/journal/journald-rate-limit.c#L143">systemd(v255):/src/journal/journald-rate-limit.c#143</a></p>
+<pre class="giallo" style="color-scheme: light dark; color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);"><code data-lang="c"><span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">static</span><span> JournalRateLimitGroup</span><span style="color: light-dark(#D73A49, #F97583);">*</span><span style="color: light-dark(#6F42C1, #B392F0);"> journal_ratelimit_group_new</span><span>(</span><span>JournalRateLimit </span><span style="color: light-dark(#D73A49, #F97583);">*</span><span style="color: light-dark(#E36209, #FFAB70);">r</span><span>,</span><span style="color: light-dark(#D73A49, #F97583);"> const</span><span style="color: light-dark(#D73A49, #F97583);"> char</span><span style="color: light-dark(#D73A49, #F97583);"> *</span><span style="color: light-dark(#E36209, #FFAB70);">id</span><span>,</span><span style="color: light-dark(#005CC5, #79B8FF);"> usec_t</span><span style="color: light-dark(#E36209, #FFAB70);"> interval</span><span>,</span><span style="color: light-dark(#005CC5, #79B8FF);"> usec_t</span><span style="color: light-dark(#E36209, #FFAB70);"> ts</span><span>)</span><span> {</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">  //</span><span style="color: light-dark(#6A737D, #6A737D);"> omitted code...</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">  journal_ratelimit_vacuum</span><span>(</span><span>r</span><span>,</span><span> ts</span><span>)</span><span>;</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">  LIST_PREPEND</span><span>(</span><span>bucket</span><span>,</span><span> r</span><span>-&gt;</span><span>buckets</span><span>[</span><span>g</span><span>-&gt;</span><span>hash</span><span style="color: light-dark(#D73A49, #F97583);"> %</span><span> BUCKETS_MAX</span><span>]</span><span>,</span><span> g</span><span>)</span><span>;</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">  LIST_PREPEND</span><span>(</span><span>lru</span><span>,</span><span> r</span><span>-&gt;</span><span>lru</span><span>,</span><span> g</span><span>)</span><span>;</span></span></code></pre>
+<p><a rel="external" href="https://github.com/systemd/systemd/blob/v255/src/journal/journald-rate-limit.c#L115-L123">systemd(v255):/src/journal/journald-rate-limit.c#115-123</a><br></p>
+<pre class="giallo" style="color-scheme: light dark; color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);"><code data-lang="c"><span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">static</span><span style="color: light-dark(#D73A49, #F97583);"> void</span><span style="color: light-dark(#6F42C1, #B392F0);"> journal_ratelimit_vacuum</span><span>(</span><span>JournalRateLimit </span><span style="color: light-dark(#D73A49, #F97583);">*</span><span style="color: light-dark(#E36209, #FFAB70);">r</span><span>,</span><span style="color: light-dark(#005CC5, #79B8FF);"> usec_t</span><span style="color: light-dark(#E36209, #FFAB70);"> ts</span><span>)</span><span> {</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">  assert</span><span>(</span><span>r</span><span>)</span><span>;</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">  /*</span><span style="color: light-dark(#6A737D, #6A737D);"> Makes room for at least one new item, but drop all expired items too. </span><span style="color: light-dark(#6A737D, #6A737D);">*/</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">  while</span><span> (</span><span>r</span><span>-&gt;</span><span>n_groups</span><span style="color: light-dark(#D73A49, #F97583);"> &gt;=</span><span> GROUPS_MAX </span><span style="color: light-dark(#D73A49, #F97583);">||</span></span>
+<span class="giallo-l"><span>        (</span><span>r</span><span>-&gt;</span><span>lru_tail</span><span style="color: light-dark(#D73A49, #F97583);"> &amp;&amp;</span><span style="color: light-dark(#6F42C1, #B392F0);"> journal_ratelimit_group_expired</span><span>(</span><span>r</span><span>-&gt;</span><span>lru_tail</span><span>,</span><span> ts</span><span>)</span><span>)</span><span>)</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">    journal_ratelimit_group_free</span><span>(</span><span>r</span><span>-&gt;</span><span>lru_tail</span><span>)</span><span>;</span></span>
+<span class="giallo-l"><span>}</span></span></code></pre></blockquote>
+<h2 id="Nuance_3:_undocumented_independent_priority_windows">Nuance 3: undocumented independent priority windows</h2>
+<p>Actually that's an implementation detail, but it's interesting so let me show it to you first and then we dive into the source code:<br></p>
+<pre class="giallo" style="color-scheme: light dark; color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);"><code data-lang="shellscript"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">lab:~$</span><span style="color: light-dark(#032F62, #9ECBFF);"> cat</span><span style="color: light-dark(#032F62, #9ECBFF);"> burst_different_priorities.sh</span><span> &amp;&amp;</span><span style="color: light-dark(#6F42C1, #B392F0);"> chmod</span><span style="color: light-dark(#032F62, #9ECBFF);"> +x</span><span style="color: light-dark(#032F62, #9ECBFF);"> burst_different_priorities.sh</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">#!</span><span style="color: light-dark(#6A737D, #6A737D);">/usr/bin/env bash</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span>burst</span><span style="color: light-dark(#D73A49, #F97583);">=</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span style="color: light-dark(#005CC5, #79B8FF);">$</span><span style="color: light-dark(#005CC5, #79B8FF);">1</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span></span>
+<span class="giallo-l"><span>priorities</span><span style="color: light-dark(#D73A49, #F97583);">=</span><span>(</span><span style="color: light-dark(#005CC5, #79B8FF);">2</span><span style="color: light-dark(#005CC5, #79B8FF);"> 3</span><span style="color: light-dark(#005CC5, #79B8FF);"> 4</span><span style="color: light-dark(#005CC5, #79B8FF);"> 6</span><span style="color: light-dark(#005CC5, #79B8FF);"> 7</span><span>)</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">for</span><span> priority</span><span style="color: light-dark(#D73A49, #F97583);"> in</span><span style="color: light-dark(#032F62, #9ECBFF);"> &quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">$</span><span style="color: light-dark(#032F62, #9ECBFF);">{</span><span>priorities</span><span style="color: light-dark(#032F62, #9ECBFF);">[</span><span style="color: light-dark(#D73A49, #F97583);">@</span><span style="color: light-dark(#032F62, #9ECBFF);">]</span><span style="color: light-dark(#032F62, #9ECBFF);">}</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span>;</span><span style="color: light-dark(#D73A49, #F97583);"> do</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">  for</span><span> i</span><span style="color: light-dark(#D73A49, #F97583);"> in</span><span> $(</span><span style="color: light-dark(#6F42C1, #B392F0);">seq</span><span> $</span><span>burst</span><span>)</span><span>;</span><span style="color: light-dark(#D73A49, #F97583);"> do</span></span>
+<span class="giallo-l" style="background-color: light-dark(#F6F8FA, #2B3036);"><span style="color: light-dark(#005CC5, #79B8FF);">    echo</span><span style="color: light-dark(#032F62, #9ECBFF);"> &quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">&lt;</span><span>$</span><span>priority</span><span style="color: light-dark(#032F62, #9ECBFF);">&gt;spam_</span><span style="color: light-dark(#032F62, #9ECBFF);">$</span><span style="color: light-dark(#032F62, #9ECBFF);">{</span><span>priority</span><span style="color: light-dark(#032F62, #9ECBFF);">}</span><span style="color: light-dark(#032F62, #9ECBFF);">_</span><span>$</span><span>i</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span>;</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">  done</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">done</span></span></code></pre>
+<p>This script is simple, it logs <code>$burst</code> number of messages for each of <code>$priorities</code>. I use <code>&lt;PRI&gt;</code> syslog prefix that <code>journald</code> supports (you can read more in my <a href="../journald_distinguishing_kernel_generated_messages_from_userspace_injected">other post</a>).</p>
+<br>
+<p>Below I'll run this script as a service with very low limits for logging.
+Pay attention to <code>LogRateLimit*</code> settings!<br></p>
+<pre class="giallo" style="color-scheme: light dark; color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);"><code data-lang="shellscript"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">lab:~$</span><span style="color: light-dark(#032F62, #9ECBFF);"> sudo</span><span style="color: light-dark(#032F62, #9ECBFF);"> systemd-run</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">u</span><span style="color: light-dark(#032F62, #9ECBFF);"> diff-priorities</span><span style="color: light-dark(#005CC5, #79B8FF);"> \</span></span>
+<span class="giallo-l" style="background-color: light-dark(#F6F8FA, #2B3036);"><span>&gt;</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">p</span><span style="color: light-dark(#032F62, #9ECBFF);"> LogRateLimitIntervalSec=</span><span style="color: light-dark(#005CC5, #79B8FF);">5</span><span style="color: light-dark(#005CC5, #79B8FF);"> \</span></span>
+<span class="giallo-l" style="background-color: light-dark(#F6F8FA, #2B3036);"><span>&gt;</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">p</span><span style="color: light-dark(#032F62, #9ECBFF);"> LogRateLimitBurst=</span><span style="color: light-dark(#005CC5, #79B8FF);">1</span><span style="color: light-dark(#005CC5, #79B8FF);"> \</span></span>
+<span class="giallo-l" style="background-color: light-dark(#F6F8FA, #2B3036);"><span>&gt;</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-</span><span style="color: light-dark(#032F62, #9ECBFF);"> ./burst_different_priorities.sh</span><span style="color: light-dark(#005CC5, #79B8FF);"> 100</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">Running</span><span style="color: light-dark(#032F62, #9ECBFF);"> as</span><span style="color: light-dark(#032F62, #9ECBFF);"> unit:</span><span style="color: light-dark(#032F62, #9ECBFF);"> diff-priorities.service</span><span>;</span><span style="color: light-dark(#6F42C1, #B392F0);"> invocation</span><span style="color: light-dark(#032F62, #9ECBFF);"> ID:</span><span style="color: light-dark(#032F62, #9ECBFF);"> e6bb5f89cee24a10b2898a92bc9d7e95</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">lab:~$</span><span style="color: light-dark(#032F62, #9ECBFF);"> sleep</span><span style="color: light-dark(#005CC5, #79B8FF);"> 5</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">lab:~$</span><span style="color: light-dark(#032F62, #9ECBFF);"> journalctl</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">u</span><span style="color: light-dark(#032F62, #9ECBFF);"> diff-priorities.service</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">o</span><span style="color: light-dark(#032F62, #9ECBFF);"> short-monotonic</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-no-hostname</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-no-pager</span></span>
+<span class="giallo-l"><span>[</span><span> 9556.317377</span><span>]</span><span> systemd</span><span>[</span><span>1</span><span>]</span><span>: Started diff-priorities.service - /home/lab/./burst_different_priorities.sh 100.</span></span>
+<span class="giallo-l"><span>[</span><span> 9556.320145</span><span>]</span><span> burst_different_priorities.sh</span><span>[</span><span>2365</span><span>]</span><span>: spam_2_1</span></span>
+<span class="giallo-l"><span>[</span><span> 9556.320145</span><span>]</span><span> burst_different_priorities.sh</span><span>[</span><span>2365</span><span>]</span><span>: spam_2_2</span></span>
+<span class="giallo-l"><span>[</span><span> 9556.320145</span><span>]</span><span> burst_different_priorities.sh</span><span>[</span><span>2365</span><span>]</span><span>: spam_2_3</span></span>
+<span class="giallo-l"><span>[</span><span> 9556.322409</span><span>]</span><span> burst_different_priorities.sh</span><span>[</span><span>2365</span><span>]</span><span>: spam_3_1</span></span>
+<span class="giallo-l"><span>[</span><span> 9556.322409</span><span>]</span><span> burst_different_priorities.sh</span><span>[</span><span>2365</span><span>]</span><span>: spam_3_2</span></span>
+<span class="giallo-l"><span>[</span><span> 9556.322409</span><span>]</span><span> burst_different_priorities.sh</span><span>[</span><span>2365</span><span>]</span><span>: spam_3_3</span></span>
+<span class="giallo-l"><span>[</span><span> 9556.323585</span><span>]</span><span> burst_different_priorities.sh</span><span>[</span><span>2365</span><span>]</span><span>: spam_4_1</span></span>
+<span class="giallo-l"><span>[</span><span> 9556.323585</span><span>]</span><span> burst_different_priorities.sh</span><span>[</span><span>2365</span><span>]</span><span>: spam_4_2</span></span>
+<span class="giallo-l"><span>[</span><span> 9556.323585</span><span>]</span><span> burst_different_priorities.sh</span><span>[</span><span>2365</span><span>]</span><span>: spam_4_3</span></span>
+<span class="giallo-l"><span>[</span><span> 9556.324746</span><span>]</span><span> burst_different_priorities.sh</span><span>[</span><span>2365</span><span>]</span><span>: spam_6_1</span></span>
+<span class="giallo-l"><span>[</span><span> 9556.324746</span><span>]</span><span> burst_different_priorities.sh</span><span>[</span><span>2365</span><span>]</span><span>: spam_6_2</span></span>
+<span class="giallo-l"><span>[</span><span> 9556.324746</span><span>]</span><span> burst_different_priorities.sh</span><span>[</span><span>2365</span><span>]</span><span>: spam_6_3</span></span>
+<span class="giallo-l"><span>[</span><span> 9556.325967</span><span>]</span><span> burst_different_priorities.sh</span><span>[</span><span>2365</span><span>]</span><span>: spam_7_1</span></span>
+<span class="giallo-l"><span>[</span><span> 9556.325967</span><span>]</span><span> burst_different_priorities.sh</span><span>[</span><span>2365</span><span>]</span><span>: spam_7_2</span></span>
+<span class="giallo-l"><span>[</span><span> 9556.325967</span><span>]</span><span> burst_different_priorities.sh</span><span>[</span><span>2365</span><span>]</span><span>: spam_7_3</span></span>
+<span class="giallo-l"><span>[</span><span> 9556.327397</span><span>]</span><span> systemd</span><span>[</span><span>1</span><span>]</span><span>: diff-priorities.service: Deactivated successfully.</span></span></code></pre>
+<p><strong>Wow!</strong> Seems like <code>journald</code> rate limiter has processed these priorities independently!</p>
+<br>
+<p>How many summarizing messages about suppressed counts will we get?<br></p>
+<pre class="giallo" style="color-scheme: light dark; color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);"><code data-lang="shellscript"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">lab:~$</span><span style="color: light-dark(#032F62, #9ECBFF);"> sudo</span><span style="color: light-dark(#032F62, #9ECBFF);"> systemd-run</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">u</span><span style="color: light-dark(#032F62, #9ECBFF);"> diff-priorities</span><span style="color: light-dark(#005CC5, #79B8FF);"> \</span></span>
+<span class="giallo-l"><span>&gt;</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">p</span><span style="color: light-dark(#032F62, #9ECBFF);"> LogRateLimitIntervalSec=</span><span style="color: light-dark(#005CC5, #79B8FF);">5</span><span style="color: light-dark(#005CC5, #79B8FF);"> \</span></span>
+<span class="giallo-l"><span>&gt;</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">p</span><span style="color: light-dark(#032F62, #9ECBFF);"> LogRateLimitBurst=</span><span style="color: light-dark(#005CC5, #79B8FF);">1</span><span style="color: light-dark(#005CC5, #79B8FF);"> \</span></span>
+<span class="giallo-l" style="background-color: light-dark(#F6F8FA, #2B3036);"><span>&gt;</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-</span><span style="color: light-dark(#032F62, #9ECBFF);"> ./burst_different_priorities.sh</span><span style="color: light-dark(#005CC5, #79B8FF);"> 1</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">Running</span><span style="color: light-dark(#032F62, #9ECBFF);"> as</span><span style="color: light-dark(#032F62, #9ECBFF);"> unit:</span><span style="color: light-dark(#032F62, #9ECBFF);"> diff-priorities.service</span><span>;</span><span style="color: light-dark(#6F42C1, #B392F0);"> invocation</span><span style="color: light-dark(#032F62, #9ECBFF);"> ID:</span><span style="color: light-dark(#032F62, #9ECBFF);"> b0d10fd1b6ab46ae8f3c44990a78e8d1</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">lab:~$</span><span style="color: light-dark(#032F62, #9ECBFF);"> journalctl</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">u</span><span style="color: light-dark(#032F62, #9ECBFF);"> diff-priorities.service</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">o</span><span style="color: light-dark(#032F62, #9ECBFF);"> short-monotonic</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-no-hostname</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-no-pager</span></span>
+<span class="giallo-l"><span>[</span><span> 9556.317377</span><span>]</span><span> systemd</span><span>[</span><span>1</span><span>]</span><span>: Started diff-priorities.service - /home/lab/./burst_different_priorities.sh 100.</span></span>
+<span class="giallo-l"><span>[</span><span> 9556.320145</span><span>]</span><span> burst_different_priorities.sh</span><span>[</span><span>2365</span><span>]</span><span>: spam_2_1</span></span>
+<span class="giallo-l"><span>[</span><span> 9556.320145</span><span>]</span><span> burst_different_priorities.sh</span><span>[</span><span>2365</span><span>]</span><span>: spam_2_2</span></span>
+<span class="giallo-l"><span>[</span><span> 9556.320145</span><span>]</span><span> burst_different_priorities.sh</span><span>[</span><span>2365</span><span>]</span><span>: spam_2_3</span></span>
+<span class="giallo-l"><span>[</span><span> 9556.322409</span><span>]</span><span> burst_different_priorities.sh</span><span>[</span><span>2365</span><span>]</span><span>: spam_3_1</span></span>
+<span class="giallo-l"><span>[</span><span> 9556.322409</span><span>]</span><span> burst_different_priorities.sh</span><span>[</span><span>2365</span><span>]</span><span>: spam_3_2</span></span>
+<span class="giallo-l"><span>[</span><span> 9556.322409</span><span>]</span><span> burst_different_priorities.sh</span><span>[</span><span>2365</span><span>]</span><span>: spam_3_3</span></span>
+<span class="giallo-l"><span>[</span><span> 9556.323585</span><span>]</span><span> burst_different_priorities.sh</span><span>[</span><span>2365</span><span>]</span><span>: spam_4_1</span></span>
+<span class="giallo-l"><span>[</span><span> 9556.323585</span><span>]</span><span> burst_different_priorities.sh</span><span>[</span><span>2365</span><span>]</span><span>: spam_4_2</span></span>
+<span class="giallo-l"><span>[</span><span> 9556.323585</span><span>]</span><span> burst_different_priorities.sh</span><span>[</span><span>2365</span><span>]</span><span>: spam_4_3</span></span>
+<span class="giallo-l"><span>[</span><span> 9556.324746</span><span>]</span><span> burst_different_priorities.sh</span><span>[</span><span>2365</span><span>]</span><span>: spam_6_1</span></span>
+<span class="giallo-l"><span>[</span><span> 9556.324746</span><span>]</span><span> burst_different_priorities.sh</span><span>[</span><span>2365</span><span>]</span><span>: spam_6_2</span></span>
+<span class="giallo-l"><span>[</span><span> 9556.324746</span><span>]</span><span> burst_different_priorities.sh</span><span>[</span><span>2365</span><span>]</span><span>: spam_6_3</span></span>
+<span class="giallo-l"><span>[</span><span> 9556.325967</span><span>]</span><span> burst_different_priorities.sh</span><span>[</span><span>2365</span><span>]</span><span>: spam_7_1</span></span>
+<span class="giallo-l"><span>[</span><span> 9556.325967</span><span>]</span><span> burst_different_priorities.sh</span><span>[</span><span>2365</span><span>]</span><span>: spam_7_2</span></span>
+<span class="giallo-l"><span>[</span><span> 9556.325967</span><span>]</span><span> burst_different_priorities.sh</span><span>[</span><span>2365</span><span>]</span><span>: spam_7_3</span></span>
+<span class="giallo-l"><span>[</span><span> 9556.327397</span><span>]</span><span> systemd</span><span>[</span><span>1</span><span>]</span><span>: diff-priorities.service: Deactivated successfully.</span></span>
+<span class="giallo-l"><span>[</span><span> 9638.316956</span><span>]</span><span> systemd</span><span>[</span><span>1</span><span>]</span><span>: Started diff-priorities.service - /home/lab/./burst_different_priorities.sh 1.</span></span>
+<span class="giallo-l" style="background-color: light-dark(#F6F8FA, #2B3036);"><span>[</span><span> 9638.319757</span><span>]</span><span> systemd-journald</span><span>[</span><span>2224</span><span>]</span><span>: </span><span>[</span><span>🡕</span><span>]</span><span> Suppressed 97 messages from diff-priorities.service</span></span>
+<span class="giallo-l"><span>[</span><span> 9638.319757</span><span>]</span><span> burst_different_priorities.sh</span><span>[</span><span>2386</span><span>]</span><span>: spam_2_1</span></span>
+<span class="giallo-l" style="background-color: light-dark(#F6F8FA, #2B3036);"><span>[</span><span> 9638.320255</span><span>]</span><span> systemd-journald</span><span>[</span><span>2224</span><span>]</span><span>: </span><span>[</span><span>🡕</span><span>]</span><span> Suppressed 97 messages from diff-priorities.service</span></span>
+<span class="giallo-l"><span>[</span><span> 9638.320255</span><span>]</span><span> burst_different_priorities.sh</span><span>[</span><span>2386</span><span>]</span><span>: spam_3_1</span></span>
+<span class="giallo-l" style="background-color: light-dark(#F6F8FA, #2B3036);"><span>[</span><span> 9638.321035</span><span>]</span><span> systemd-journald</span><span>[</span><span>2224</span><span>]</span><span>: </span><span>[</span><span>🡕</span><span>]</span><span> Suppressed 97 messages from diff-priorities.service</span></span>
+<span class="giallo-l"><span>[</span><span> 9638.321035</span><span>]</span><span> burst_different_priorities.sh</span><span>[</span><span>2386</span><span>]</span><span>: spam_4_1</span></span>
+<span class="giallo-l" style="background-color: light-dark(#F6F8FA, #2B3036);"><span>[</span><span> 9638.321978</span><span>]</span><span> systemd-journald</span><span>[</span><span>2224</span><span>]</span><span>: </span><span>[</span><span>🡕</span><span>]</span><span> Suppressed 97 messages from diff-priorities.service</span></span>
+<span class="giallo-l"><span>[</span><span> 9638.321978</span><span>]</span><span> burst_different_priorities.sh</span><span>[</span><span>2386</span><span>]</span><span>: spam_6_1</span></span>
+<span class="giallo-l" style="background-color: light-dark(#F6F8FA, #2B3036);"><span>[</span><span> 9638.322871</span><span>]</span><span> systemd-journald</span><span>[</span><span>2224</span><span>]</span><span>: </span><span>[</span><span>🡕</span><span>]</span><span> Suppressed 97 messages from diff-priorities.service</span></span>
+<span class="giallo-l"><span>[</span><span> 9638.322871</span><span>]</span><span> burst_different_priorities.sh</span><span>[</span><span>2386</span><span>]</span><span>: spam_7_1</span></span>
+<span class="giallo-l"><span>[</span><span> 9638.323518</span><span>]</span><span> systemd</span><span>[</span><span>1</span><span>]</span><span>: diff-priorities.service: Deactivated successfully.</span></span></code></pre>
+<p><strong>Exactly the number of priorities!</strong> This empirically proves that <code>journald</code> maintains separate windows for some sets of priorities.</p>
+<br>
+<p>But to be certain about it, let's check out the source code:<br>
+<a rel="external" href="https://github.com/systemd/systemd/blob/v255/src/journal/journald-rate-limit.c#L18-L27">systemd(v255):/src/journal/journald-rate-limit.c#18-27</a><br></p>
+<pre class="giallo" style="color-scheme: light dark; color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);"><code data-lang="c"><span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">//</span><span style="color: light-dark(#6A737D, #6A737D);"> 👀 So here we see the mapping</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">//</span><span style="color: light-dark(#6A737D, #6A737D);"> 👀 from a priority to a window (a pool)</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">static</span><span style="color: light-dark(#D73A49, #F97583);"> const</span><span style="color: light-dark(#D73A49, #F97583);"> int</span><span> priority_map</span><span style="color: light-dark(#D73A49, #F97583);">[]</span><span style="color: light-dark(#D73A49, #F97583);"> =</span><span> {</span></span>
+<span class="giallo-l"><span>    [</span><span>LOG_EMERG</span><span>]</span><span style="color: light-dark(#D73A49, #F97583);">   =</span><span style="color: light-dark(#005CC5, #79B8FF);"> 0</span><span>,</span></span>
+<span class="giallo-l"><span>    [</span><span>LOG_ALERT</span><span>]</span><span style="color: light-dark(#D73A49, #F97583);">   =</span><span style="color: light-dark(#005CC5, #79B8FF);"> 0</span><span>,</span></span>
+<span class="giallo-l"><span>    [</span><span>LOG_CRIT</span><span>]</span><span style="color: light-dark(#D73A49, #F97583);">    =</span><span style="color: light-dark(#005CC5, #79B8FF);"> 0</span><span>,</span></span>
+<span class="giallo-l"><span>    [</span><span>LOG_ERR</span><span>]</span><span style="color: light-dark(#D73A49, #F97583);">     =</span><span style="color: light-dark(#005CC5, #79B8FF);"> 1</span><span>,</span></span>
+<span class="giallo-l"><span>    [</span><span>LOG_WARNING</span><span>]</span><span style="color: light-dark(#D73A49, #F97583);"> =</span><span style="color: light-dark(#005CC5, #79B8FF);"> 2</span><span>,</span></span>
+<span class="giallo-l"><span>    [</span><span>LOG_NOTICE</span><span>]</span><span style="color: light-dark(#D73A49, #F97583);">  =</span><span style="color: light-dark(#005CC5, #79B8FF);"> 3</span><span>,</span></span>
+<span class="giallo-l"><span>    [</span><span>LOG_INFO</span><span>]</span><span style="color: light-dark(#D73A49, #F97583);">    =</span><span style="color: light-dark(#005CC5, #79B8FF);"> 3</span><span>,</span></span>
+<span class="giallo-l"><span>    [</span><span>LOG_DEBUG</span><span>]</span><span style="color: light-dark(#D73A49, #F97583);">   =</span><span style="color: light-dark(#005CC5, #79B8FF);"> 4</span></span>
+<span class="giallo-l"><span>}</span><span>;</span></span></code></pre>
+<p>And the actual logic of the <code>journald</code> rate limiter:<br>
+<a rel="external" href="https://github.com/systemd/systemd/blob/v255/src/journal/journald-rate-limit.c#L229-L255">systemd(v255):/src/journal/journald-rate-limit.c#229-255</a><br></p>
+<pre class="giallo" style="color-scheme: light dark; color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);"><code data-lang="c"><span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">//</span><span style="color: light-dark(#6A737D, #6A737D);"> 👀 the mapping! `p` is an independent pool</span></span>
+<span class="giallo-l" style="background-color: light-dark(#F6F8FA, #2B3036);"><span>p </span><span style="color: light-dark(#D73A49, #F97583);">=</span><span style="color: light-dark(#D73A49, #F97583);"> &amp;</span><span>found</span><span style="color: light-dark(#D73A49, #F97583);">-</span><span style="color: light-dark(#D73A49, #F97583);">&gt;</span><span style="color: light-dark(#E36209, #FFAB70);">pools</span><span>[</span><span style="color: light-dark(#E36209, #FFAB70);">priority_map</span><span>[</span><span>priority</span><span>]</span><span>]</span><span>;</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">if</span><span> (</span><span>p</span><span style="color: light-dark(#D73A49, #F97583);">-</span><span style="color: light-dark(#D73A49, #F97583);">&gt;</span><span>begin </span><span style="color: light-dark(#D73A49, #F97583);">&lt;=</span><span style="color: light-dark(#005CC5, #79B8FF);"> 0</span><span>)</span><span> {</span></span>
+<span class="giallo-l"><span>    p</span><span>-&gt;</span><span>suppressed</span><span style="color: light-dark(#D73A49, #F97583);"> =</span><span style="color: light-dark(#005CC5, #79B8FF);"> 0</span><span>;</span></span>
+<span class="giallo-l"><span>    p</span><span>-&gt;</span><span>num</span><span style="color: light-dark(#D73A49, #F97583);"> =</span><span style="color: light-dark(#005CC5, #79B8FF);"> 1</span><span>;</span></span>
+<span class="giallo-l"><span>    p</span><span>-&gt;</span><span>begin</span><span style="color: light-dark(#D73A49, #F97583);"> =</span><span> ts</span><span>;</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">    return</span><span style="color: light-dark(#005CC5, #79B8FF);"> 1</span><span>;</span></span>
+<span class="giallo-l"><span>}</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">if</span><span> (</span><span>p</span><span style="color: light-dark(#D73A49, #F97583);">-</span><span style="color: light-dark(#D73A49, #F97583);">&gt;</span><span>begin </span><span style="color: light-dark(#D73A49, #F97583);">+</span><span> rl_interval </span><span style="color: light-dark(#D73A49, #F97583);">&lt;</span><span> ts</span><span>)</span><span> {</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">    unsigned</span><span> s</span><span>;</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span>    s </span><span style="color: light-dark(#D73A49, #F97583);">=</span><span> p</span><span>-&gt;</span><span>suppressed</span><span>;</span></span>
+<span class="giallo-l"><span>    p</span><span>-&gt;</span><span>suppressed</span><span style="color: light-dark(#D73A49, #F97583);"> =</span><span style="color: light-dark(#005CC5, #79B8FF);"> 0</span><span>;</span></span>
+<span class="giallo-l"><span>    p</span><span>-&gt;</span><span>num</span><span style="color: light-dark(#D73A49, #F97583);"> =</span><span style="color: light-dark(#005CC5, #79B8FF);"> 1</span><span>;</span></span>
+<span class="giallo-l"><span>    p</span><span>-&gt;</span><span>begin</span><span style="color: light-dark(#D73A49, #F97583);"> =</span><span> ts</span><span>;</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">    return</span><span style="color: light-dark(#005CC5, #79B8FF);"> 1</span><span style="color: light-dark(#D73A49, #F97583);"> +</span><span> s</span><span>;</span></span>
+<span class="giallo-l"><span>}</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">if</span><span> (</span><span>p</span><span style="color: light-dark(#D73A49, #F97583);">-</span><span style="color: light-dark(#D73A49, #F97583);">&gt;</span><span>num </span><span style="color: light-dark(#D73A49, #F97583);">&lt;</span><span> burst</span><span>)</span><span> {</span></span>
+<span class="giallo-l"><span>    p</span><span>-&gt;</span><span>num</span><span style="color: light-dark(#D73A49, #F97583);">++</span><span>;</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">    return</span><span style="color: light-dark(#005CC5, #79B8FF);"> 1</span><span>;</span></span>
+<span class="giallo-l"><span>}</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span>p</span><span style="color: light-dark(#D73A49, #F97583);">-</span><span style="color: light-dark(#D73A49, #F97583);">&gt;</span><span>suppressed</span><span style="color: light-dark(#D73A49, #F97583);">++</span><span>;</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">return</span><span style="color: light-dark(#005CC5, #79B8FF);"> 0</span><span>;</span></span></code></pre><h1 id="Resolution">Resolution</h1>
+<p><code>journald</code> has a quite simple and nice to use API for rate limiting.
+It has its own quirks but most of the time you won't bump into them.</p>
+<h1 id="References">References</h1>
+<ul>
+<li><code>man 5 journald.conf</code> <a rel="external" href="https://man7.org/linux/man-pages/man5/journald.conf.5.html">web version from man7.org</a></li>
+<li><code>man 5 systemd.exec</code> <a rel="external" href="https://man7.org/linux/man-pages/man5/systemd.exec.5.html">web version from man7.org</a></li>
+<li><code>systemd v255</code> source code <a rel="external" href="https://github.com/systemd/systemd/tree/v255">github</a></li>
+</ul>
+
+  
+  
+  <footer class="s">
+    Tags: <a href='https://yawkar.github.io/tags/journald/'>journald</a>
+  </footer>
+  
+  
+</article>
+</main>
+    <hr>
+    <footer class="s">
+        <span>© yawkar&#x27;s blog 2026</span>
+        <span><img src="/icons/rss.svg" alt=""> Feeds: <a href="https://yawkar.github.io/atom.xml">Atom</a> · <a href="https://yawkar.github.io/rss.xml">RSS</a></span>
+    </footer>
+    
+    
+    
+    <script>document.querySelectorAll('article img[srcset]').forEach(i=>{if(i.closest('a'))return;i.style.cursor='pointer';i.onclick=()=>{let d=document.createElement('div'),s=i.srcset.split(',').pop().trim().split(' ')[0];d.className='lb';d.innerHTML='<img src="'+s+'">';document.body.style.overflow='hidden';d.onclick=()=>{d.remove();document.body.style.overflow=''};document.body.appendChild(d)}})</script>
+    </body>
+</html>
