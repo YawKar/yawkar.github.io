@@ -24,21 +24,21 @@ There are 2 places where `journald` stores journals by default:
 ## Both types of storage have a set of duplicate options
 - `(System\|Runtime)MaxUse`
     - how much space all journals may use up at most
-    - default: 10% of the respective filesystem but capped at 4G
+    - default: 10% of the respective file system but capped at 4G
     - *N.B.*: as only archived (that is not active) journal files are deleted, there might be more space used.
 - `(System\|Runtime)KeepFree`
     - how much space shall be left free
-    - default: 5% of the respective filesystem but capped at 4G
-    - *N.B.*: when it's violated, `journald` won't reactively delete archived journals (except when vacuuming) but rather stop using more space (and decrease this threshold to the actual size of the free space in case it's the startup of `journald`)
+    - default: 5% of the respective file system but capped at 4G
+    - *N.B.*: when it's violated, `journald` won't reactively delete archived journals (except when vacuuming) but rather stop using more space (and decrease this threshold to the actual size of the free space in case it's the startup of `journald`).
 - `(System\|Runtime)MaxFiles`
     - how many journal files to keep at most
     - default: 100
-    - *N.B.*: as only archived (that is not active) journal files are deleted, there might be more journal files
+    - *N.B.*: as only archived (that is not active) journal files are deleted, there might be more journal files.
 - `(System\|Runtime)MaxFileSize`
     - how much disk space each individual journal may use up at most
     - default: 1/8th of the respective `(System\|Runtime)MaxUse`
         - capped at 128M (or 4G if journal compact mode is enabled)
-    - *N.B.*: compared with `rsyslog` and `logrotate` integration, `journald` doesn't require an explicit rotation step triggered by a timer, it checks the size limit on each extension
+    - *N.B.*: compared with `rsyslog` and `logrotate` integration, `journald` doesn't require an explicit rotation step triggered by a timer, it checks the size limit on each extension.
 
 We can see these numbers on my lab machine:<br>
 ```shell
@@ -70,21 +70,21 @@ lab:~$ echo "0.392 * 0.1" | bc
 
 # What events trigger vacuuming?
 
-- explicit vacuuming
+- Explicit vacuuming
     - ```shell
       lab:~$ journalctl --help | grep vacuum
          --vacuum-size=BYTES     Reduce disk usage below specified size
          --vacuum-files=INT      Leave only the specified number of journal files
          --vacuum-time=TIME      Remove journal files older than specified time
       ```
-- rotation of an active journal file
+- Rotation of an active journal file
     - either explicitly requested: `journalctl --rotate`
     - or triggered by `MaxFileSec`/`MaxFileSize` violation
     - or triggered by `ENOSPC`, `EDQUOT` on an extension attempt
-- flushing of the runtime logs to the persistent storage
+- Flushing of the runtime logs to the persistent storage
     - either explicitly requested: `journalctl --flush`
     - or triggered by `systemd-journal-flush.service` on boot to persist early boot logs
-- relinquishing of the logs back to the volatile storage
+- Relinquishing of the logs back to the volatile storage
     - explicitly requested: `journalctl --relinquish-var/--smart-relinquish-var`
 
 # Are archived journals immutable?
@@ -94,4 +94,4 @@ lab:~$ echo "0.392 * 0.1" | bc
 As another example, if we change `SystemMaxFileSize=1G` to `SystemMaxFileSize=512M` and reload `journald` while having one active journal of size, say, `984M`, the next time `journald` tries to extend this journal it will rotate it and archive the oversized file as-is.
 
 # References
-- `man 5 journald.conf` [web version from man7.org](https://man7.org/linux/man-pages/man5/journald.conf.5.html)
+- `man 5 journald.conf` [web version from man7.org](https://man7.org/linux/man-pages/man5/journald.conf.5.html).

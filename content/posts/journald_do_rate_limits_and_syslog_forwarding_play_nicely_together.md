@@ -38,6 +38,6 @@ lab:~$ sudo grep -c " fwd_" /var/log/syslog
 Not at all. `[Log]RateLimit*` shields `journald` journals only.
 
 # References
-- `man 5 journald.conf` [web version from man7.org](https://man7.org/linux/man-pages/man5/journald.conf.5.html)
-- `man 5 systemd.exec` [web version from man7.org](https://man7.org/linux/man-pages/man5/systemd.exec.5.html)
-- [this blog: \[journald\]: How rate limiters work?](../journald_how_rate_limiters_work)
+- `man 5 journald.conf` [web version from man7.org](https://man7.org/linux/man-pages/man5/journald.conf.5.html).
+- `man 5 systemd.exec` [web version from man7.org](https://man7.org/linux/man-pages/man5/systemd.exec.5.html).
+- [This blog: `[journald]: How rate limiters work?`](../journald_how_rate_limiters_work).

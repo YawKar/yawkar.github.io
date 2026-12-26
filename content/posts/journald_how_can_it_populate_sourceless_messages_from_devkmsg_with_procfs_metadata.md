@@ -5,9 +5,9 @@ date = 2026-12-19
 tags= ["journald"]
 +++
 
-`journald` writes part of its own logs to `/dev/kmsg` instead of writing them to the journals rightaway. But as I know there's no internal way of passing credentials through `/dev/kmsg` for an arbitrary userspace process ([in contrast, kernel defends its right to set `SYSLOG_FACILITY=0`](../journald_distinguishing_kernel_generated_messages_from_userspace_injected)).
+`journald` writes part of its own logs to `/dev/kmsg` instead of writing them to the journals straight away. But as I know there's no internal way of passing credentials through `/dev/kmsg` for an arbitrary user-space process ([in contrast, kernel defends its right to set `SYSLOG_FACILITY=0`](../journald_distinguishing_kernel_generated_messages_from_userspace_injected)).
 
-Messages sent over `/dev/kmsg` lack their source's `_PID`/`_UID`/`_GID` creds (*if we take their content as an opaque string*).
+Messages sent over `/dev/kmsg` lack their source's `_PID`/`_UID`/`_GID` credentials (*if we take their content as an opaque string*).
 
 But at the same time `journald` does somehow populate its own messages sent over `/dev/kmsg` with `/proc/_PID` metadata.
 
@@ -15,7 +15,7 @@ But at the same time `journald` does somehow populate its own messages sent over
 
 ## Speculations on `[PID] <-> SYSLOG_PID`
 
-Let's look at an example log and speculate on the connection between `SYSLOG_PID` field parsed by `journald` and the square bracketed note of the pid.
+Let's look at an example log and speculate on the connection between `SYSLOG_PID` field parsed by `journald` and the square bracketed note of the PID.
 
 ```shell,hl_lines=2 10 19
 lab:~$ sudo dmesg | grep "user-1000.journal: Journal file uses a different sequence number ID, rotating."
@@ -56,7 +56,7 @@ lab:~$ journalctl _TRANSPORT=kernel -t systemd-journald -o json -n +1 |
 
 ## Is `[PID]` enough?
 
-**Hypothesis**: we can forge a message with format of `<PRI>identifier[PID]: message` and send it to `/dev/kmsg`. `journald` then will parse `[PID]` as `SYSLOG_PID`, `_PID` and then it'll populate the rest of the `/proc/_PID/*`-related fields.
+**Hypothesis**: we can forge a message with format of `<PRI>identifier[PID]: message` and send it to `/dev/kmsg`. `journald` then will parse `[PID]` as `SYSLOG_PID`, `_PID`, and then it'll populate the rest of the `/proc/_PID/*`-related fields.
 
 Let's test the hypothesis! In the example below I run a sleepy python process on behalf of which I send a message about it through the `/dev/kmsg`.
 
@@ -180,9 +180,9 @@ Personally, I couldn't detect the forgery purely from the message alone. :)<br>
 But there are other possible evidences:
 - we can see a message about `sudo` summon a second earlier in the journal
     - although, an attacker inside a root-shell most probably has already deleted it
-- we can build the kernel with `PRINTK_CALLER` feature which prepends all `/dev/kmsg` with thread ID (or cpu ID for other cases)
-    - but it has its own limitations: a genuine `systemd-journald` worker thread can have TID different from the main/known TGID
-- we can compare the message itself with what `journald` has in its source code
+- we can build the kernel with `PRINTK_CALLER` feature which prepends all `/dev/kmsg` with thread ID (or CPU ID for other cases)
+    - but it has its own limitations: a genuine `systemd-journald` worker thread can have TID different from the main/known `TGID`
+- we can compare the message itself with what `journald` has in its source code,
     - but templates can be forged too
 
 The only real way to detect such a forgery is to use `audit` subsystem that will monitor all writes to `/dev/kmsg` and immediately send the event to a remote host.
@@ -190,7 +190,7 @@ The only real way to detect such a forgery is to use `audit` subsystem that will
 ## Reading the source code of `journald`
 
 In the `journald-kmsg.c` special reader source code we see an interesting `if (is_us(identifier, pid))` that sets the `ClientContext* c` from which `journald-server.c` later reads the `_PID` and enriches the entry using `procfs` metadata.<br>
-[systemd(v255):/src/journal/journald-kmsg.c#L267-L294](https://github.com/systemd/systemd/blob/v255/src/journal/journald-kmsg.c#L267-L294)
+[`systemd(v255):/src/journal/journald-kmsg.c#L267-L294`](https://github.com/systemd/systemd/blob/v255/src/journal/journald-kmsg.c#L267-L294):
 ```c,linenos,hl_lines=8 13
 if (LOG_FAC(priority) == LOG_KERN)
   iovec[n++] = IOVEC_MAKE_STRING("SYSLOG_IDENTIFIER=kernel");
@@ -222,8 +222,8 @@ else {
 }
 ```
 
-Let's inspect the `is_us` function too:<br>
-[systemd(v255):/src/journal/journald-kmsg.c#L86-L97](https://github.com/systemd/systemd/blob/v255/src/journal/journald-kmsg.c#L86-L97)
+Let's inspect the `is_us` function too<br>
+[`systemd(v255):/src/journal/journald-kmsg.c#L86-L97`](https://github.com/systemd/systemd/blob/v255/src/journal/journald-kmsg.c#L86-L97):
 ```c,hl_lines=10-11
 static bool is_us(const char *identifier, const char *pid) {
   pid_t pid_num;
@@ -239,10 +239,10 @@ static bool is_us(const char *identifier, const char *pid) {
 }
 ```
 
-We get `program_invocation_short_name` from the `libc` (`man 3 program_invocation_short_name`), while `getpid_cached()` is... just a `systemd`'s cached version of `getpid` syscall (`man 2 getpid`).
+We get `program_invocation_short_name` from the `libc` (`man 3 program_invocation_short_name`), while `getpid_cached()` is... just a `systemd`'s cached version of `getpid` system call (`man 2 getpid`).
 
 I've omitted a lot of lines to simplify the meaning.<br>
-[systemd(v255):/src/basic/process-util.c#L1277-L1329](https://github.com/systemd/systemd/blob/v255/src/basic/process-util.c#L1277-L1329)
+[`systemd(v255):/src/basic/process-util.c#L1277-L1329`](https://github.com/systemd/systemd/blob/v255/src/basic/process-util.c#L1277-L1329):
 ```c
 pid_t getpid_cached(void) {
     pid_t new_pid;
@@ -259,10 +259,10 @@ pid_t getpid_cached(void) {
 
 # Resolution
 
-0. `journald` **populates trusted `procfs` fields only for** `/dev/kmsg` messages that provide both **an identifier and a pid matching `journald` itself**.
+0. `journald` **populates trusted `procfs` fields only for** `/dev/kmsg` messages that provide both **an identifier and a PID matching `journald` itself**.
 1. `journald` **trusts** `root`. We can only detect a forgery through `audit`/`eBPF` that will monitor `write` on `/dev/kmsg` and immediately hand it over to a remote SOC host.
 
 # References
-- `man 3 program_invocation_short_name` [web version from man7.org](https://man7.org/linux/man-pages/man3/program_invocation_short_name.3.html)
-- `man 2 getpid` [web version from man7.org](https://man7.org/linux/man-pages/man2/getpid.2.html)
-- [this blog: \[journald\] Distinguishing kernel-generated messages from userspace-injected](../journald_distinguishing_kernel_generated_messages_from_userspace_injected)
+- `man 3 program_invocation_short_name` [web version from man7.org](https://man7.org/linux/man-pages/man3/program_invocation_short_name.3.html).
+- `man 2 getpid` [web version from man7.org](https://man7.org/linux/man-pages/man2/getpid.2.html).
+- [This blog: `[journald] Distinguishing kernel-generated messages from user-space-injected`](../journald_distinguishing_kernel_generated_messages_from_userspace_injected).

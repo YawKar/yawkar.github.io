@@ -1,5 +1,5 @@
 +++
-title = "[journald] Distinguishing kernel-generated messages from userspace-injected"
+title = "[journald] Distinguishing kernel-generated messages from user-space-injected"
 date = 2026-12-15
 [taxonomies]
 tags= ["linux", "journald"]
@@ -7,7 +7,7 @@ tags= ["linux", "journald"]
 
 # Exposition
 
-A running Linux kernel maintains a dozen of different ring buffers, one of them is the **devkmsg ring buffer** for kernel messages. It can be used from inside the kernel using `printk()`[^message logging with printk] functions and it's also exposed to userspace through a special character device `/dev/kmsg`[^devkmsg] (it's part of kernel abi!), we can read it and write to it! And it supports[^devkmsg] syslog `<N>` prefix!
+A running Linux kernel maintains a dozen of different ring buffers, one of them is the **`devkmsg` ring buffer** for kernel messages. It can be used from inside the kernel using `printk()`[^message logging with `printk`] functions, and it's also exposed to user-space through a special character device `/dev/kmsg`[^`devkmsg`] (it's part of kernel ABI!), we can read it and write to it! And it supports[^`devkmsg`] syslog `<N>` prefix!
 ```shell
 lab:~$ ll /dev/kmsg
 crw-r--r-- 1 root root 1, 11 Dec 15 14:05 /dev/kmsg
@@ -69,11 +69,12 @@ lab:~$ journalctl MESSAGE="hello from system daemon" -o json-pretty --output-fie
 
 It set the correct facility! So what do we have:
 1. In case we set `SYSLOG_FACILITY=0` (kernel) it changes it to `SYSLOG_FACILITY=1` (user).
-2. Otherwise it allows the given `SYSLOG_FACILITY`.
+2. Otherwise, it allows the given `SYSLOG_FACILITY`.
 
 # Climax
 
-Although half-way through digging I found that this behaviour was explicitly described in the admin-guide about devkmsg[^devkmsg], I still wanted to see the code. [linux:/kernel/printk/printk.c#L739-L799](https://github.com/torvalds/linux/blob/741be8d29b7ed4f9410ff8e70589e93b816f150a/kernel/printk/printk.c#L739-L799):
+Although half-way through digging I found that this behaviour was explicitly described in the admin-guide about `devkmsg`[^`devkmsg`], I still wanted to see the code.<br>
+[`linux:/kernel/printk/printk.c#L739-L799`](https://github.com/torvalds/linux/blob/741be8d29b7ed4f9410ff8e70589e93b816f150a/kernel/printk/printk.c#L739-L799):
 ```c,hl_lines=6 40-42 52-53,linenos,linenostart=739
 static ssize_t devkmsg_write(struct kiocb *iocb, struct iov_iter *from)
 {
@@ -141,12 +142,12 @@ static ssize_t devkmsg_write(struct kiocb *iocb, struct iov_iter *from)
 
 # Resolution
 
-So as we can see from the docs and the code there is a way to distinguish kernel-generated and userspace-injected messages from `/dev/kmsg` ring buffer.
+So as we can see from the docs and the code there is a way to distinguish kernel-generated and user-space-injected messages from `/dev/kmsg` ring buffer.
 
 # References
-- [^message logging with printk]:[The Linux Kernel documentation: Core API: Message logging with printk](https://www.kernel.org/doc/html/v7.3/core-api/printk-basics.html)
-- [^devkmsg]:[The Linux Kernel documentation: Linux ABI: /dev/kmsg](https://www.kernel.org/doc/html/v7.3/admin-guide/abi-testing.html#abi-dev-kmsg)
-    - > The logged line can be prefixed with a <N> syslog prefix, which carries the syslog priority and facility. The single decimal prefix number is composed of the 3 lowest bits being the syslog priority and the next 8 bits the syslog facility number.
-    - > Every write() to the opened device node places a log entry in the kernel’s printk buffer.
-    - > It is not possible to inject messages from userspace with the facility number LOG_KERN (0), to make sure that the origin of the messages can always be reliably determined.
-- [^syslog protocol]:[The Syslog Protocol (Section 6.2.1: PRI)](https://www.rfc-editor.org/rfc/rfc5424.html#section-6.2.1)
+- [^message logging with `printk`]:[The Linux Kernel documentation: Core API: Message logging with printk](https://www.kernel.org/doc/html/v7.3/core-api/printk-basics.html).
+- [^`devkmsg`]:[The Linux Kernel documentation: Linux ABI: /dev/kmsg](https://www.kernel.org/doc/html/v7.3/admin-guide/abi-testing.html#abi-dev-kmsg).
+    - > The logged line can be prefixed with a `<N>` syslog prefix, which carries the syslog priority and facility. The single decimal prefix number is composed of the 3 lowest bits being the syslog priority and the next 8 bits the syslog facility number.
+    - > Every write() to the opened device node places a log entry in the kernel’s `printk` buffer.
+    - > It is not possible to inject messages from user-space with the facility number `LOG_KERN (0)`, to make sure that the origin of the messages can always be reliably determined.
+- [^syslog protocol]:[The Syslog Protocol (Section 6.2.1: PRI)](https://www.rfc-editor.org/rfc/rfc5424.html#section-6.2.1).

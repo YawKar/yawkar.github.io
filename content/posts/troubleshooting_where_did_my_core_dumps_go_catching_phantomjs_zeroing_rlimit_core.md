@@ -1,32 +1,32 @@
 +++
-title = "[troubleshooting] Where did my core dumps go? Catching PhantomJS zeroing RLIMIT_CORE"
+title = "[troubleshooting] Where did my core dumps go? Catching `PhantomJS` zeroing `RLIMIT_CORE`"
 date = 2026-03-30
 [taxonomies]
 tags= ["linux", "troubleshooting"]
 +++
 
 # TL;DR
-- configured `RLIMIT_CORE` on the container's root process to 40 GiB (`prlimit -c $(( 40 * 1024 * 1024 * 1024 ))`)
-- yet got no core dumps when PhantomJS process terminated itself with `SIGABRT`
+- configured `RLIMIT_CORE` on the container's root process to 40 GiB (`prlimit -c $(( 40 * 1024 * 1024 * 1024 ))`)
+- yet got no core dumps when `PhantomJS` process terminated itself with `SIGABRT`
 - the core dump handler registered in `/proc/sys/kernel/core_pattern` logged that `%c` (core file size soft resource limit) was `0`
-- turned out (under `gdb`) PhantomJS makes a `setrlimit` call effectively zeroing its `RLIMIT_CORE`
+- turned out (under `gdb`) `PhantomJS` makes a `setrlimit` call effectively zeroing its `RLIMIT_CORE`
 
 # The problem
-A cybersecurity engineer from a team that uses PhantomJS for their automated vulnerability analysis came to me with a problem.
-From time to time the PhantomJS process in their pods crashed badly, mostly with `SIGABRT`.
+A cybersecurity engineer from a team that uses `PhantomJS` for their automated vulnerability analysis came to me with a problem.
+From time to time the `PhantomJS` process in their pods crashed badly, mostly with `SIGABRT`.
 He couldn't understand where his core dumps went and asked me to help him find out.
 
-I entered the container and found the parent process. It was a Go application that ran PhantomJS via `execve()` as part of its job. Indeed, no core dumps were found in `/coredumps` directory where our core dump handler normally places them.
+I entered the container and found the parent process. It was a Go application that ran `PhantomJS` via `execve()` as part of its job. Indeed, no core dumps were found in `/coredumps` directory where our core dump handler normally places them.
 
 # First clue: core dump handler says `%c = 0`
 
-In the logs of the core dump handler I saw that it logged `0` instead of `42949672960` (which corresponds to 40GiB) under `%c` in `core_pattern`, which stands for the core file size soft limit.
+In the logs of the core dump handler I saw that it logged `0` instead of `42949672960` (which corresponds to 40 GiB) under `%c` in `core_pattern`, which stands for the core file size soft limit.
 > `/proc/sys/kernel/core_pattern` is just a command that Linux pipes a fresh core dump to, while also giving it some arguments describing the core and the crashed process. It typically looks like this: `|/usr/lib/coredump-handler -c %c -p %p -e %e`. Linux substitutes `%c %p %e` and so on. `%e` is substituted by first 15 characters of the executable filename. More on that in `man 5 core`.
 It instantly made me suspect problems with `RLIMIT_CORE` as this is the limit that Linux kernel's dumper takes into account when handling `SIGABRT` (and other signals with default signal action `SIG_DFL` to dump a core).
 
 # Finding the binary
 
-I straced the process to find the path to the PhantomJS binary it's trying to run.
+I `strace`d the process to find the path to the `PhantomJS` binary it's trying to run.
 
 ```bash
 $ sudo strace -f -e execve -p $(pgrep the-go-application-name)
@@ -37,7 +37,7 @@ $ sudo strace -f -e execve -p $(pgrep the-go-application-name)
 
 # Verifying that limits propagate correctly
 
-After that I stepped into `gdb` that was available on the host. I wanted to see if `prlimit -c -p $(pgrep phantomjs)` changed somehow from my session's ulimit in order to check that propagation of limits worked as expected.
+After that I stepped into `gdb` that was available on the host. I wanted to see if `prlimit -c -p $(pgrep phantomjs)` changed somehow from my session's `ulimit` in order to check that propagation of limits worked as expected.
 
 ```bash
 # Set RLIMIT_CORE for my current session
@@ -76,12 +76,12 @@ Max core file size        126418944            126418944            bytes
 (gdb) quit
 ```
 
-So the limit arrives correctly. Something inside PhantomJS changes it.
+So the limit arrives correctly. Something inside `PhantomJS` changes it.
 
 # Catching the culprit
 
-There's a known syscall that allows programs to set these limits: `setrlimit` (`man 2 setrlimit`).
-Code from the manpage:
+There's a known system call that allows programs to set these limits: `setrlimit` (`man 2 setrlimit`).
+Code from the man page:
 ```c
 #include <sys/resource.h>
 
@@ -100,7 +100,7 @@ struct rlimit {
 typedef /* ... */  rlim_t;  /* Unsigned integer type */
 ```
 
-If I can catch PhantomJS calling this syscall then I can see what it sets as its new `RLIMIT_CORE`.
+If I can catch `PhantomJS` calling this system call then I can see what it sets as its new `RLIMIT_CORE`.
 Let's see the actual `setrlimit` call:
 ```bash
 $ gdb -q /usr/bin/phantomjs/phantomjs
@@ -124,20 +124,20 @@ $1 = {rlim_cur = 0, rlim_max = 0}
 (gdb) # 🎉
 ```
 
-With this we can finally state that PhantomJS sets its own `RLIMIT_CORE` to `0` on startup.
-And that's exactly the reason why no core dumps are produced.
+With this we can finally state that `PhantomJS` sets its own `RLIMIT_CORE` to `0` on startup.
+And that's exactly the reason no core dumps are produced.
 
 # Conclusion
 
-I showed the cybersec guy these outputs and explained what the problem was, warned him about the deprecation of PhantomJS.
-The fix path was either patching PhantomJS's startup behavior (`LD_PRELOAD` a small injection that ignores `setrlimit` calls with `RLIMIT_CORE`) or migrating to a maintained headless browser (PhantomJS has been deprecated since 2018).
+I showed the cybersec guy these outputs and explained what the problem was, warned him about the deprecation of `PhantomJS`.
+The fix path was either patching `PhantomJS`'s startup behaviour (`LD_PRELOAD` a small injection that ignores `setrlimit` calls with `RLIMIT_CORE`) or migrating to a maintained headless browser (`PhantomJS` has been deprecated since 2018).
 
 # Note
-Although I used gdb to catch the `setrlimit` call, I could have caught it more easily with `strace`. I used `gdb` mostly because at the time I wasn't sure `setrlimit` was the culprit.
+Although I used `gdb` to catch the `setrlimit` call, I could have caught it more easily with `strace`. I used `gdb` mostly because at the time I wasn't sure `setrlimit` was the culprit.
 
 # Special thanks
-A special thanks to my friend Yuri Fomichev who gave me an opportunity to troubleshoot this!
+A special thanks to my friend Yuri F. who gave me an opportunity to troubleshoot this!
 
 # Further reading
-- `man 5 core` for the part about when core dump is not produced and how to use `/proc/sys/kernel/core_pattern`
+- `man 5 core` for the part about when core dump is not produced and how to use `/proc/sys/kernel/core_pattern`.
 - `man 7 signal` for table of default signal actions, such as `core` dump, `term`inate, `ign`ore, `stop` and `cont`inue.

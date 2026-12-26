@@ -13,9 +13,9 @@ Journal filter: ((OBJECT_SYSTEMD_UNIT=ssh.service AND _UID=0) OR (UNIT=ssh.servi
 ```
 
 With word-wrapping:
-> Journal filter: ((OBJECT_SYSTEMD_UNIT=ssh.service AND _UID=0) OR (UNIT=ssh.service AND _PID=1) OR (COREDUMP_UNIT=ssh.service AND _UID=0 AND MESSAGE_ID=fc2e22bc6ee647b6b90729ab34a250b1) OR _SYSTEMD_UNIT=ssh.service)
+> `Journal filter: ((OBJECT_SYSTEMD_UNIT=ssh.service AND _UID=0) OR (UNIT=ssh.service AND _PID=1) OR (COREDUMP_UNIT=ssh.service AND _UID=0 AND MESSAGE_ID=fc2e22bc6ee647b6b90729ab34a250b1) OR _SYSTEMD_UNIT=ssh.service)`
 
-It was expected but what is the template for this<br> `MESSAGE_ID=fc2e22bc6ee647b6b90729ab34a250b1`?
+It was expected, but what is the template for this<br> `MESSAGE_ID=fc2e22bc6ee647b6b90729ab34a250b1`?
 
 ```shell
 lab:~$ grep -A10 "fc2e22bc6ee647b6b90729ab34a250b1" /lib/systemd/catalog/systemd.catalog
@@ -31,7 +31,7 @@ This usually indicates a programming error in the crashing program and
 should be reported to its vendor as a bug.
 ```
 
-Makes sense! And, actually, instead of grepping over `/lib/systemd/catalog`, there's an option just for that:
+Makes sense! And, actually, instead of `grep` over `/lib/systemd/catalog`, there's an option just for that:
 
 ```shell
 lab:~$ journalctl --dump-catalog fc2e22bc6ee647b6b90729ab34a250b1

@@ -1,5 +1,5 @@
 +++
-title = "[journald] \"Back to the Future\" or clock drift between `_SOURCE_MONOTONIC_TIMESTAMP` and `__MONOTONIC_TIMESTAMP`"
+title = "[journald] 'Back to the Future' or clock drift between `_SOURCE_MONOTONIC_TIMESTAMP` and `__MONOTONIC_TIMESTAMP`"
 date = 2026-12-17
 [taxonomies]
 tags= ["journald", "linux", "clocks"]
@@ -7,7 +7,7 @@ tags= ["journald", "linux", "clocks"]
 
 # Intro
 
-In my recent experiments with `journald` I've stumbled upon an interesting case. When I sent a message through `/dev/kmsg` and then read it through `journalctl` it showed that kernel's `_SOURCE_MONOTONIC_TIMESTAMP` was ahead of `journald`'s `__MONOTONIC_TIMESTAMP` which approximates the time of the write made.
+In my recent experiments with `journald` I've stumbled upon an interesting case. When I sent a message through `/dev/kmsg` and then read it through `journalctl` it showed that kernel's `_SOURCE_MONOTONIC_TIMESTAMP` was ahead of `journald`'s `__MONOTONIC_TIMESTAMP` which approximates the time the entry was appended to the journal.
 
 ```shell
 lab:~$ man systemd.journal-fields |
@@ -55,36 +55,36 @@ lab:~$ journalctl _TRANSPORT=kernel -o json -n 1 -r |
 208464
 ```
 
-`journald`'s write timestamp is `~208` milliseconds behind the kernel's devkmsg emit timestamp.
-Isn't it interesting?
+`journald`'s write timestamp is `~208` milliseconds behind the kernel's `devkmsg` emit timestamp.
+Isn't it intriguing?
 
-Let's see which clocks does the kernel and the `journald` use for these timestamps.
+Let's see which clocks do the kernel and the `journald` use for these timestamps.
 
 # `journald`
 
 **Question: what does `journald` use to set `__MONOTONIC_TIMESTAMP` of an entry?**
 
 Call chain to when `journald` sets the kernel's `_SOURCE_MONOTONIC_TIMESTAMP`:
-- `journald` parses the `_SOURCE_MONOTONIC_TIMESTAMP` [systemd(v255):/src/journal/journald-kmsg.c#L173](https://github.com/systemd/systemd/blob/v255/src/journal/journald-kmsg.c#L173) from the kernel message header
-- then it sets it  [systemd(v255):/src/journal/journald-kmsg.c#L256-L257](https://github.com/systemd/systemd/blob/v255/src/journal/journald-kmsg.c#L256-L257)
+- `journald` parses the `_SOURCE_MONOTONIC_TIMESTAMP` [`systemd(v255):/src/journal/journald-kmsg.c#L173`](https://github.com/systemd/systemd/blob/v255/src/journal/journald-kmsg.c#L173) from the kernel message header
+- then it sets it [`systemd(v255):/src/journal/journald-kmsg.c#L256-L257`](https://github.com/systemd/systemd/blob/v255/src/journal/journald-kmsg.c#L256-L257)
 
 Call chain to when `journald` stores its own `__MONOTONIC_TIMESTAMP`:
-- then it goes to `server_dispatch_message()` [systemd(v255):/src/journal/journald-server.c#L1208](https://github.com/systemd/systemd/blob/v255/src/journal/journald-server.c#L1208)
-- which goes to `server_dispatch_message_real()` [systemd(v255):/src/journal/journald-server.c#L1032](https://github.com/systemd/systemd/blob/v255/src/journal/journald-server.c#L1032)
-- and then `server_write_to_journal()` [systemd(v255):/src/journal/journald-server.c#L897](https://github.com/systemd/systemd/blob/v255/src/journal/journald-server.c#L897)
-- where it creates `struct dual_timestamp ts;` [systemd(v255):/src/journal/journald-server.c#L905](https://github.com/systemd/systemd/blob/v255/src/journal/journald-server.c#L905)
-- and populates it `sd_event_now(s->event, CLOCK_MONOTONIC, &ts.monotonic)` [systemd(v255):/src/journal/journald-server.c#L917](https://github.com/systemd/systemd/blob/v255/src/journal/journald-server.c#L917)
-- **the function we need to investigate is:** `sd_event_now` [systemd(v255):/src/libsystemd/sd-event/sd-event.c#L4940-L4957](https://github.com/systemd/systemd/blob/v255/src/libsystemd/sd-event/sd-event.c#L4940-L4957)
-- then `journal_file_append_entry` [systemd(v255):/src/libsystemd/sd-journal/journal-file.c#L2500](https://github.com/systemd/systemd/blob/v255/src/libsystemd/sd-journal/journal-file.c#L2500)
-- `journal_file_append_entry_internal` [systemd(v255):/src/libsystemd/sd-journal/journal-file.c#L2285](https://github.com/systemd/systemd/blob/v255/src/libsystemd/sd-journal/journal-file.c#L2285)
-- `o->entry.monotonic = htole64(ts->monotonic);` [systemd(v255):/src/libsystemd/sd-journal/journal-file.c#L2366](https://github.com/systemd/systemd/blob/v255/src/libsystemd/sd-journal/journal-file.c#L2366)
+- then it goes to `server_dispatch_message()` [`systemd(v255):/src/journal/journald-server.c#L1208`](https://github.com/systemd/systemd/blob/v255/src/journal/journald-server.c#L1208)
+- which goes to `server_dispatch_message_real()` [`systemd(v255):/src/journal/journald-server.c#L1032`](https://github.com/systemd/systemd/blob/v255/src/journal/journald-server.c#L1032)
+- and then `server_write_to_journal()` [`systemd(v255):/src/journal/journald-server.c#L897`](https://github.com/systemd/systemd/blob/v255/src/journal/journald-server.c#L897)
+- where it creates `struct dual_timestamp ts;` [`systemd(v255):/src/journal/journald-server.c#L905`](https://github.com/systemd/systemd/blob/v255/src/journal/journald-server.c#L905)
+- and populates it `sd_event_now(s->event, CLOCK_MONOTONIC, &ts.monotonic)` [`systemd(v255):/src/journal/journald-server.c#L917`](https://github.com/systemd/systemd/blob/v255/src/journal/journald-server.c#L917)
+- **the function we need to investigate is:** `sd_event_now` [`systemd(v255):/src/libsystemd/sd-event/sd-event.c#L4940-L4957`](https://github.com/systemd/systemd/blob/v255/src/libsystemd/sd-event/sd-event.c#L4940-L4957)
+- then `journal_file_append_entry` [`systemd(v255):/src/libsystemd/sd-journal/journal-file.c#L2500`](https://github.com/systemd/systemd/blob/v255/src/libsystemd/sd-journal/journal-file.c#L2500)
+- `journal_file_append_entry_internal` [`systemd(v255):/src/libsystemd/sd-journal/journal-file.c#L2285`](https://github.com/systemd/systemd/blob/v255/src/libsystemd/sd-journal/journal-file.c#L2285)
+- `o->entry.monotonic = htole64(ts->monotonic);` [`systemd(v255):/src/libsystemd/sd-journal/journal-file.c#L2366`](https://github.com/systemd/systemd/blob/v255/src/libsystemd/sd-journal/journal-file.c#L2366)
 - and then it's written in a compact way.
 
-In journalctl it's used like so:
-- `r = sd_journal_get_monotonic_usec(j, &monotonic, &journal_boot_id);` [systemd(v255):/src/shared/logs-show.c#L818](https://github.com/systemd/systemd/blob/v255/src/shared/logs-show.c#L818)
-- where it reads it `uint64_t t = le64toh(o->entry.monotonic);` [systemd(v255):/src/libsystemd/sd-journal/sd-journal.c#L2542](https://github.com/systemd/systemd/blob/v255/src/libsystemd/sd-journal/sd-journal.c#L2542).
+In `journalctl` it's used like so:
+- `r = sd_journal_get_monotonic_usec(j, &monotonic, &journal_boot_id);` [`systemd(v255):/src/shared/logs-show.c#L818`](https://github.com/systemd/systemd/blob/v255/src/shared/logs-show.c#L818)
+- where it reads it `uint64_t t = le64toh(o->entry.monotonic);` [`systemd(v255):/src/libsystemd/sd-journal/sd-journal.c#L2542`](https://github.com/systemd/systemd/blob/v255/src/libsystemd/sd-journal/sd-journal.c#L2542).
 
-**But the main thing** is `sd_event_now(s->event, CLOCK_MONOTONIC, &ts.monotonic)` that uses either the event's cached monotonic timestamp or gets a new one from `now(clock /*CLOCK_MONOTONIC*/)` [systemd(v255):/src/basic/time-util.c#L51-L57](https://github.com/systemd/systemd/blob/v255/src/basic/time-util.c#L51-L57) which uses `clock_gettime(clock_id /*CLOCK_MONOTONIC*/, &ts)` from `libc`.
+**But the main thing** is `sd_event_now(s->event, CLOCK_MONOTONIC, &ts.monotonic)` that uses either the event's cached monotonic timestamp or gets a new one from `now(clock /*CLOCK_MONOTONIC*/)` [`systemd(v255):/src/basic/time-util.c#L51-L57`](https://github.com/systemd/systemd/blob/v255/src/basic/time-util.c#L51-L57) which uses `clock_gettime(clock_id /*CLOCK_MONOTONIC*/, &ts)` from `libc`.
 
 And `man 2 clock_gettime` shows us:
 ```shell
@@ -102,8 +102,8 @@ lab:~$ man 2 clock_gettime  |
  returned by consecutive calls will not go backwards, but successive calls may—depending on the archi‐
  tecture—return identical (not-increased) time values.
 ```
-Frome the source code of `glibc` (*I simplified it a bit*) we can see the following:<br>
-[glibc(2.39):/sysdeps/unix/sysv/linux/clock_gettime.c](https://sourceware.org/git/?p=glibc.git;a=blob;f=sysdeps/unix/sysv/linux/clock_gettime.c;h=f10a289f791b00b9d333750f6b861b14d674800a;hb=refs/heads/release/2.39/master)
+From the source code of `glibc` (*I simplified it a bit*) we can see the following<br>
+[`glibc(2.39):/sysdeps/unix/sysv/linux/clock_gettime.c`](https://sourceware.org/git/?p=glibc.git;a=blob;f=sysdeps/unix/sysv/linux/clock_gettime.c;h=f10a289f791b00b9d333750f6b861b14d674800a;hb=refs/heads/release/2.39/master):
 ```c,hl_lines=7-8 12 19
 /* Get current value of CLOCK and store it in TP.  */
 int
@@ -133,18 +133,18 @@ __clock_gettime64 (clockid_t clock_id, struct __timespec64 *tp)
 }
 ```
 
-vDSO (virtual dynamic shared object) is an optimization that allows userspace to use fast variants of some syscalls (with fallback to them otherwise) that don't require context switching to the kernel. More about it: `man 7 vdso`.
+`vDSO` (virtual dynamic shared object) is an optimization that allows user-space to use fast variants of some system calls (with fallback to them otherwise) that don't require context switching to the kernel. More about it: `man 7 vdso`.
 
-On x86 we have the following entry point for `vdso_clock_gettime64` in the kernel:<br>
-[linux(v7.3):/arch/x86/entry/vdso/common/vclock_gettime.c#L74-L77](https://github.com/torvalds/linux/blob/v7.3/arch/x86/entry/vdso/common/vclock_gettime.c#L74-L77)
+On x86 we have the following entry point for `vdso_clock_gettime64` in the kernel<br>
+[`linux(v7.3):/arch/x86/entry/vdso/common/vclock_gettime.c#L74-L77`](https://github.com/torvalds/linux/blob/v7.3/arch/x86/entry/vdso/common/vclock_gettime.c#L74-L77):
 ```c
 int __vdso_clock_gettime64(clockid_t clock, struct __kernel_timespec *ts)
 {
   return __cvdso_clock_gettime(clock, ts);
 }
 ```
-And it goes to the vdso lib:<br>
-[linux(v7.3):/lib/vdso/gettimeofday.c#L316-L320](https://github.com/torvalds/linux/blob/v7.3/lib/vdso/gettimeofday.c#L316-L320)
+And it goes to the `vDSO` lib<br>
+[`linux(v7.3):/lib/vdso/gettimeofday.c#L316-L320`](https://github.com/torvalds/linux/blob/v7.3/lib/vdso/gettimeofday.c#L316-L320):
 ```c
 static __maybe_unused int
 __cvdso_clock_gettime(clockid_t clock, struct __kernel_timespec *ts)
@@ -157,8 +157,8 @@ __cvdso_clock_gettime(clockid_t clock, struct __kernel_timespec *ts)
 }
 ```
 
-And here we see another fallback:<br>
-[linux(v7.3):/lib/vdso/gettimeofday.c#L303-L314](https://github.com/torvalds/linux/blob/v7.3/lib/vdso/gettimeofday.c#L303-L314)
+And here we see another fallback<br>
+[`linux(v7.3):/lib/vdso/gettimeofday.c#L303-L314`](https://github.com/torvalds/linux/blob/v7.3/lib/vdso/gettimeofday.c#L303-L314):
 ```c
 static int
 __cvdso_clock_gettime_data(const struct vdso_time_data *vd, clockid_t clock,
@@ -173,7 +173,7 @@ __cvdso_clock_gettime_data(const struct vdso_time_data *vd, clockid_t clock,
 }
 ```
 
-[linux(v7.3):/lib/vdso/gettimeofday.c#L274-L301](https://github.com/torvalds/linux/blob/v7.3/lib/vdso/gettimeofday.c#L274-L301)
+[`linux(v7.3):/lib/vdso/gettimeofday.c#L274-L301`](https://github.com/torvalds/linux/blob/v7.3/lib/vdso/gettimeofday.c#L274-L301):
 ```c,hl_lines=16-17 27
 static __always_inline bool
 __cvdso_clock_gettime_common(const struct vdso_time_data *vd, clockid_t clock,
@@ -205,8 +205,8 @@ __cvdso_clock_gettime_common(const struct vdso_time_data *vd, clockid_t clock,
 }
 ```
 
-What `vdso_clock *vc` will be used for our `CLOCK_MONOTONIC`? The answer lays in the definitions of datapage:<br>
-[linux(v7.3):/include/vdso/datapage.h#L35-L38](https://github.com/torvalds/linux/blob/v7.3/include/vdso/datapage.h#L35-L38)
+What `vdso_clock *vc` will be used for our `CLOCK_MONOTONIC`? The answer lays in the definitions of data page<br>
+[`linux(v7.3):/include/vdso/datapage.h#L35-L38`](https://github.com/torvalds/linux/blob/v7.3/include/vdso/datapage.h#L35-L38):
 ```c
 #define VDSO_HRES  (BIT(CLOCK_REALTIME) | \
        BIT(CLOCK_MONOTONIC) | \
@@ -214,8 +214,8 @@ What `vdso_clock *vc` will be used for our `CLOCK_MONOTONIC`? The answer lays in
        BIT(CLOCK_TAI))
 ```
 
-Then we see the `do_hres`:<br>
-[linux(v7.3):/lib/vdso/gettimeofday.c#L170-L192](https://github.com/torvalds/linux/blob/v7.3/lib/vdso/gettimeofday.c#L170-L192)
+Then we see the `do_hres`<br>
+[`linux(v7.3):/lib/vdso/gettimeofday.c#L170-L192`](https://github.com/torvalds/linux/blob/v7.3/lib/vdso/gettimeofday.c#L170-L192):
 ```c,hl_lines=21
 static __always_inline
 bool do_hres(const struct vdso_time_data *vd, const struct vdso_clock *vc,
@@ -247,8 +247,8 @@ bool do_hres(const struct vdso_time_data *vd, const struct vdso_clock *vc,
 }
 ```
 
-And finally the timestamping function:<br>
-[linux(v7.3):/lib/vdso/gettimeofday.c#L112-L130](https://github.com/torvalds/linux/blob/v7.3/lib/vdso/gettimeofday.c#L112-L130)
+And finally the timestamping function<br>
+[`linux(v7.3):/lib/vdso/gettimeofday.c#L112-L130`](https://github.com/torvalds/linux/blob/v7.3/lib/vdso/gettimeofday.c#L112-L130):
 ```c,hl_lines=12 17
 static __always_inline
 bool vdso_get_timestamp(const struct vdso_time_data *vd, const struct vdso_clock *vc,
@@ -273,8 +273,8 @@ bool vdso_get_timestamp(const struct vdso_time_data *vd, const struct vdso_clock
 }
 ```
 
-I thought it would be the thing **but there's another layer of indirection**, the following `vdso_calc_ns` implementation **isn't used on x86**, below I'll show the real thing on x86. But let this one be for the funny commentary:<br>
-[linux(v7.3):/lib/vdso/gettimeofday.c#L60-L72](https://github.com/torvalds/linux/blob/v7.3/lib/vdso/gettimeofday.c#L60-L72)
+I thought it would be the thing, **but there's another layer of indirection**, the following `vdso_calc_ns` implementation **isn't used on x86**, below I'll show the real thing on x86. But let this one be for the funny commentary<br>
+[`linux(v7.3):/lib/vdso/gettimeofday.c#L60-L72`](https://github.com/torvalds/linux/blob/v7.3/lib/vdso/gettimeofday.c#L60-L72):
 ```c
 /*
  * Default implementation which works for all sane clocksources. That
@@ -291,8 +291,8 @@ static __always_inline u64 vdso_calc_ns(const struct vdso_clock *vc, u64 cycles,
 }
 ```
 
-The `vdso_calc_ns` on x86 is here:<br>
-[linux(v7.3):/arch/x86/include/asm/vdso/gettimeofday.h#L193-L240](https://github.com/torvalds/linux/blob/v7.3/arch/x86/include/asm/vdso/gettimeofday.h#L193-L240)
+The `vdso_calc_ns` on x86 is here<br>
+[`linux(v7.3):/arch/x86/include/asm/vdso/gettimeofday.h#L193-L240`](https://github.com/torvalds/linux/blob/v7.3/arch/x86/include/asm/vdso/gettimeofday.h#L193-L240):
 ```c,hl_lines=43 46
 /*
  * x86 specific calculation of nanoseconds for the current cycle count
@@ -351,11 +351,11 @@ static __always_inline u64 vdso_calc_ns(const struct vdso_clock *vc, u64 cycles,
 **Question: what does the Linux kernel use to set `_SOURCE_MONOTONIC_TIMESTAMP` of a message in `/dev/kmsg`?**
 
 Call chain:
-- `devkmsg_write` [linux(v7.3):/kernel/printk/printk.c#L739](https://github.com/torvalds/linux/blob/v7.3/kernel/printk/printk.c#L739) is the entry point for messages written to `/dev/kmsg`, it calls
+- `devkmsg_write` [`linux(v7.3):/kernel/printk/printk.c#L739`](https://github.com/torvalds/linux/blob/v7.3/kernel/printk/printk.c#L739) is the entry point for messages written to `/dev/kmsg`, it calls
 - `devkmsg_emit` which calls
 - `vprintk_emit` which calls
-- `vprintk_store` [linux(v7.3):/kernel/printk/printk.c#L2290-L2296](https://github.com/torvalds/linux/blob/v7.3/kernel/printk/printk.c#L2290-L2296) which queries
-- `local_clock()` [linux(v7.3):/kernel/sched/clock.c#L317-L324](https://github.com/torvalds/linux/blob/v7.3/kernel/sched/clock.c#L317-L324) which calls
+- `vprintk_store` [`linux(v7.3):/kernel/printk/printk.c#L2290-L2296`](https://github.com/torvalds/linux/blob/v7.3/kernel/printk/printk.c#L2290-L2296) which queries
+- `local_clock()` [`linux(v7.3):/kernel/sched/clock.c#L317-L324`](https://github.com/torvalds/linux/blob/v7.3/kernel/sched/clock.c#L317-L324) which calls
 - `local_clock_noinstr()` which calls
 - either `sched_clock_local()` or `sched_clock_noinstr()` and that's where it becomes harder to understand when and what exactly is used to get the time but what needs to be known is that it's **per-CPU hardware counter** so **no global synchronization, no locks, no NTP-adjustment**!
 
@@ -365,7 +365,7 @@ Call chain:
 
 So `_SOURCE_MONOTONIC_TIMESTAMP` from the Linux kernel can be ahead of `__MONOTONIC_TIMESTAMP` from `journald` because the latter is NTP-adjusted to match the true wall-clock rate (e.g. by slowing down if the hardware crystal runs fast) while the former isn't.
 
-It was exhausting to find all these source code excerpts. The Linux kernel's section is by far easier to understand than all the convoluted and hard to follow intricacies of `journald`<->`glibc`<->`vdso`<->`x86 tsc customizations` integrations.
+It was exhausting to find all these source code excerpts. The Linux kernel's section is by far easier to understand than all the convoluted and hard to follow intricacies of `journald <-> glibc <-> vdso <-> x86 tsc customizations` integrations.
 
 # References
-- `man 7 vdso` [web version from man7.org](https://man7.org/linux/man-pages/man7/vdso.7.html)
+- `man 7 vdso` [web version from man7.org](https://man7.org/linux/man-pages/man7/vdso.7.html).

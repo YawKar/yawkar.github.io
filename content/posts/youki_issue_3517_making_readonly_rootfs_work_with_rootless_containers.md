@@ -1,22 +1,21 @@
 +++
-title = "[youki] Fixing readonly rootfs in rootless containers when NODEV/NOEXEC/NOSUID are set"
+title = "[youki] Fixing read-only `rootfs` in rootless containers when `NODEV/NOEXEC/NOSUID` are set"
 date = 2026-05-18
 [taxonomies]
 tags= ["youki", "rust", "containers", "linux"]
 +++
 
-> - issue: [#3517:[root.readonly: true] does not work on filesystems mounted with nodev or nosuid in usernamespace](https://github.com/youki-dev/youki/issues/3517)
-> - fix: [#3536:preserve mount flags for readonly remount of rootfs in init](https://github.com/youki-dev/youki/pull/3536)
+> - Issue: [`#3517:[root.readonly: true] does not work on filesystems mounted with nodev or nosuid in usernamespace`](https://github.com/youki-dev/youki/issues/3517).
+> - Fix: [`#3536:preserve mount flags for readonly remount of rootfs in init`](https://github.com/youki-dev/youki/pull/3536).
 
 # TL;DR
-- `youki` forgot about original mount flags of the filesystem it was trying to remount
+- `youki` forgot about original mount flags of the file system it was trying to remount
 - in <abbr title="i.e. containers that require a new user namespace to be created for them">rootless containers</abbr> Linux [locks](https://github.com/torvalds/linux/blob/1bfaee9d3351b9b32a99766bbfb1f5baed60ddef/fs/namespace.c#L2412-L2437) some of [these mount flags](https://github.com/torvalds/linux/blob/1bfaee9d3351b9b32a99766bbfb1f5baed60ddef/include/linux/mount.h#L39-L43) down for security reasons
-- when Linux sees that `youki`'s init process tries to remount rootfs and drop locked flags it [throws `EPERM`](https://github.com/torvalds/linux/blob/1bfaee9d3351b9b32a99766bbfb1f5baed60ddef/fs/namespace.c#L3343-L3344)
+- when Linux sees that `youki`'s `init` process tries to remount `rootfs` and drop locked flags it [throws `EPERM`](https://github.com/torvalds/linux/blob/1bfaee9d3351b9b32a99766bbfb1f5baed60ddef/fs/namespace.c#L3343-L3344)
 - solution is to include the original mount flags to the remount call
 
-# How <u>did</u> youki handle `root.readonly: true`?
-[youki:crates/libcontainer/src/process/init/process.rs#L199-L213](https://github.com/youki-dev/youki/blob/aab4d42f8c8b6e26bc37e224b44f9c566d8e7a68/crates/libcontainer/src/process/init/process.rs#L199-L213):
-
+# How <u>did</u> `youki` handle `root.readonly: true`?
+[`youki:/crates/libcontainer/src/process/init/process.rs#L199-L213`](https://github.com/youki-dev/youki/blob/aab4d42f8c8b6e26bc37e224b44f9c566d8e7a68/crates/libcontainer/src/process/init/process.rs#L199-L213):
 ```rust,hl_lines=10,linenos,linenostart=199
 if matches!(args.container_type, ContainerType::InitContainer) {
   if ctx.rootfs_ro {
@@ -37,14 +36,13 @@ if matches!(args.container_type, ContainerType::InitContainer) {
   }
 ```
 
-This works perfectly for rootful containers run by a user with the `CAP_SYS_ADMIN` capability (`youki` resets effective and drops capabilities a little bit [later in the flow](https://github.com/youki-dev/youki/blob/64ebe829ccd0e4bb92e7eb750854ab38d1bbc111/crates/libcontainer/src/process/init/process.rs#L372-L381)).
+This works perfectly for root containers run by a user with the `CAP_SYS_ADMIN` capability (`youki` resets effective and drops capabilities a bit [later in the flow](https://github.com/youki-dev/youki/blob/64ebe829ccd0e4bb92e7eb750854ab38d1bbc111/crates/libcontainer/src/process/init/process.rs#L372-L381)).
 
-But for **rootless** containers, a new user namespace is always created and Linux locks some of the mount flags in this case.
+But for **rootless** containers, a new user namespace is always created and Linux locks a part of mount flags in this case.
 It makes sense because we generally don't want a subordinate user namespace to be able to drop our security restrictions.
 
-When these flags are locked, an attempt to remount without these flags gets `EPERM` from the kernel.
-
-[linux:/fs/namespace.c#L3326-L3344](https://github.com/torvalds/linux/blob/1bfaee9d3351b9b32a99766bbfb1f5baed60ddef/fs/namespace.c#L3326-L3344):
+When these flags are locked, an attempt to remount without these flags gets `EPERM` from the kernel.<br>
+[`linux:/fs/namespace.c#L3326-L3344`](https://github.com/torvalds/linux/blob/1bfaee9d3351b9b32a99766bbfb1f5baed60ddef/fs/namespace.c#L3326-L3344):
 ```c,hl_lines=19-20,linenos,linenostart=3326
 /*
  * Handle reconfiguration of the mountpoint only without alteration of the
@@ -68,7 +66,7 @@ static int do_reconfigure_mnt(const struct path *path, unsigned int mnt_flags)
     return -EPERM;
 ```
 
-[linux:/fs/namespace.c#L3242-L3273](https://github.com/torvalds/linux/blob/1bfaee9d3351b9b32a99766bbfb1f5baed60ddef/fs/namespace.c#L3242-L3273)
+[`linux:/fs/namespace.c#L3242-L3273`](https://github.com/torvalds/linux/blob/1bfaee9d3351b9b32a99766bbfb1f5baed60ddef/fs/namespace.c#L3242-L3273):
 ```c,hl_lines=,linenos,linenostart=3242
 /*
  * Don't allow locked mount flags to be cleared.
@@ -104,7 +102,7 @@ static bool can_change_locked_flags(struct mount *mnt, unsigned int mnt_flags)
 }
 ```
 
-[linux:/fs/namespace.c#L2412-L2437](https://github.com/torvalds/linux/blob/1bfaee9d3351b9b32a99766bbfb1f5baed60ddef/fs/namespace.c#L2412-L2437):
+[`linux:/fs/namespace.c#L2412-L2437`](https://github.com/torvalds/linux/blob/1bfaee9d3351b9b32a99766bbfb1f5baed60ddef/fs/namespace.c#L2412-L2437):
 ```c,hl_lines=,linenos,linenostart=2412
 static void lock_mnt_tree(struct mount *mnt)
 {
@@ -136,13 +134,13 @@ static void lock_mnt_tree(struct mount *mnt)
 
 Usage examples show us that the lock is placed when a mount is cloned across a user namespace boundary:
 
-- [linux:/fs/namespace.c#L2637-L2639](https://github.com/torvalds/linux/blob/1bfaee9d3351b9b32a99766bbfb1f5baed60ddef/fs/namespace.c#L2637-L2639)
+- [`linux:/fs/namespace.c#L2637-L2639`](https://github.com/torvalds/linux/blob/1bfaee9d3351b9b32a99766bbfb1f5baed60ddef/fs/namespace.c#L2637-L2639):
   ```c,hl_lines=,linenos,linenostart=2637
   /* Notice when we are propagating across user namespaces */
   if (child->mnt_parent->mnt_ns->user_ns != user_ns)
     lock_mnt_tree(child);
   ```
-- [linux:/fs/namespace.c#L3156-L3162](https://github.com/torvalds/linux/blob/1bfaee9d3351b9b32a99766bbfb1f5baed60ddef/fs/namespace.c#L3156-L3162)
+- [`linux:/fs/namespace.c#L3156-L3162`](https://github.com/torvalds/linux/blob/1bfaee9d3351b9b32a99766bbfb1f5baed60ddef/fs/namespace.c#L3156-L3162):
   ```c,hl_lines=,linenos,linenostart=3156
   /*
    * now mount the detached tree on top of the copy
@@ -152,7 +150,7 @@ Usage examples show us that the lock is placed when a mount is cloned across a u
   if (user_ns != ns->user_ns)
     lock_mnt_tree(new_ns_root);
   ```
-- [linux:/fs/namespace.c#L4266-L4270](https://github.com/torvalds/linux/blob/1bfaee9d3351b9b32a99766bbfb1f5baed60ddef/fs/namespace.c#L4266-L4270)
+- [`linux:/fs/namespace.c#L4266-L4270`](https://github.com/torvalds/linux/blob/1bfaee9d3351b9b32a99766bbfb1f5baed60ddef/fs/namespace.c#L4266-L4270):
   ```c,hl_lines=,linenos,linenostart=4266
   if (user_ns != ns->user_ns) {
     guard(mount_writer)();
@@ -161,9 +159,8 @@ Usage examples show us that the lock is placed when a mount is cloned across a u
   new_ns->root = new;
   ```
 
-# How <u>does</u> youki handle `root.readonly: true` after fix?
-[youki:crates/libcontainer/src/process/init/process.rs#L201-L225](https://github.com/youki-dev/youki/blob/64ebe829ccd0e4bb92e7eb750854ab38d1bbc111/crates/libcontainer/src/process/init/process.rs#L201-L225):
-
+# How <u>does</u> `youki` handle `root.readonly: true` after fix?
+[`youki:/crates/libcontainer/src/process/init/process.rs#L201-L225`](https://github.com/youki-dev/youki/blob/64ebe829ccd0e4bb92e7eb750854ab38d1bbc111/crates/libcontainer/src/process/init/process.rs#L201-L225):
 ```rust,hl_lines=4-10 20,linenos,linenostart=201
 if matches!(args.container_type, ContainerType::InitContainer) {
   if ctx.rootfs_ro {
@@ -197,15 +194,13 @@ if matches!(args.container_type, ContainerType::InitContainer) {
 # A note on `youki`'s testing infrastructure
 
 `youki` has a really nice testing framework called `contest`.
-It makes it very easy to set up fixtures and hook into a container before the init process enters it.
+It makes it very easy to set up fixtures and hook into a container before the `init` process enters it.
 
 
 It also allows hooking inside the container using `runtimetest` static binary which is compiled with a set
 of validators which are just simple functions that execute some checks and may output something into `stderr`
-which indicates a validation failure.
-
-[youki:/tests/contest/contest/src/tests/root_readonly_true/root_readonly_tests.rs#L31-L63](https://github.com/YawKar/youki/blob/e4b4896c6dbfd28270e11beb73e4799d7317556c/tests/contest/contest/src/tests/root_readonly_true/root_readonly_tests.rs#L31-L63):
-
+which indicates a validation failure.<br>
+[`youki:/tests/contest/contest/src/tests/root_readonly_true/root_readonly_tests.rs#L31-L63`](https://github.com/YawKar/youki/blob/e4b4896c6dbfd28270e11beb73e4799d7317556c/tests/contest/contest/src/tests/root_readonly_true/root_readonly_tests.rs#L31-L63):
 ```rust,hl_lines=,linenos,linenostart=31
 fn root_readonly_true_in_userns_test() -> TestResult {
   // 👀 Here we get the effective user under which the test-runner itself is running.
@@ -252,4 +247,4 @@ fn root_readonly_true_in_userns_test() -> TestResult {
 }
 ```
 
-You can read more about it here: [Youki Developer docs: Contest](https://youki-dev.github.io/youki/developer/e2e/rust_oci_test.html).
+You can read more about it here: [`Youki Developer docs: Contest`](https://youki-dev.github.io/youki/developer/e2e/rust_oci_test.html).

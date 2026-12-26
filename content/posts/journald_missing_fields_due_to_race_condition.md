@@ -1,11 +1,11 @@
 +++
-title = "[journald] Missing fields due to TOCTOU race condition"
+title = "[journald] Missing fields due to Time-of-Check to Time-of-Use race condition"
 date = 2026-12-16
 [taxonomies]
 tags= ["journald", "race_condition"]
 +++
 
-There is a **Time-of-Check to Time-of-Use**[^cwe] type of race condition in how `journald` enriches entries with senders' metadata.
+There is a **Time-of-Check to Time-of-Use**[^CWE] type of race condition in how `journald` enriches entries with senders' metadata.
 
 Process can already be dead when `journald` tries to get its metadata from `/proc/_PID/*`.
 
@@ -152,4 +152,4 @@ lab:~$ diff -u <(cat raced_entry.json) <(cat full_entry.json)
 That's it folks!
 
 # References
-- [^cwe]:[CWE-367: Time-of-check Time-of-use (TOCTOU) Race Condition](https://cwe.mitre.org/data/definitions/367.html)
+- [^CWE]:[CWE-367: Time-of-check Time-of-use (TOCTOU) Race Condition](https://cwe.mitre.org/data/definitions/367.html).

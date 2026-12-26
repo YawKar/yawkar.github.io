@@ -58,7 +58,7 @@ lab:~$ journalctl _COMM=sshd -n 1 -o json | jq -S
 
 ## What `exec -a NAME` does?
 
-Let's strace it and see:
+Let's `strace` it and see:
 
 ```shell,hl_lines=5 12 17
 lab:~$ strace bash -c "
@@ -80,7 +80,7 @@ lab:~$ bash -c "
 HELLO /proc/self/cmdline
 ```
 
-It appears that `exec -a NAME`, indeed, simply passes `NAME` as `argv[0]` to the `execve` syscall, which the kernel then processes, setting `/proc/_PID/cmdline` to the `argv` strings joined with `\0` as a separator.
+It appears that `exec -a NAME`, indeed, simply passes `NAME` as `argv[0]` to the `execve` system call, which the kernel then processes, setting `/proc/_PID/cmdline` to the `argv` strings joined with `\0` as a separator.
 
 ## What `printf NAME > /proc/self/comm` does?
 
@@ -110,11 +110,11 @@ lab:~$ man 1 bash |
 Both `_COMM` and `_CMDLINE` can easily be spoofed by the sender process. The `_EXE` field isn't so easy to spoof as it (`/proc/_PID/exe`) is a symbolic link to the binary written by the kernel itself. I'll investigate it later with other means (`memfd` binaries for example) but for now I don't know any way to spoof `_EXE`.
 
 # References
-- `man 2 execve` [web version from man7.org](https://man7.org/linux/man-pages/man2/execve.2.html)
-    - > argv is an array of pointers to strings passed to the new program
-       as its command-line arguments.  By convention, the first of these
-       strings (i.e., argv[0]) should contain the filename associated
-       with the file being executed.  The argv array must be terminated
-       by a null pointer.  (Thus, in the new program, argv[argc] will be
+- `man 2 execve` [web version from man7.org](https://man7.org/linux/man-pages/man2/execve.2.html).
+    - > `argv` is an array of pointers to strings passed to the new program
+       as its command-line arguments. By convention, the first of these
+       strings (i.e., `argv[0]`) should contain the filename associated
+       with the file being executed. The `argv` array must be terminated
+       by a null pointer. (Thus, in the new program, `argv[argc]` will be
        a null pointer.)
-- `man 1 bash` [web version from man7.org](https://man7.org/linux/man-pages/man1/bash.1.html)
+- `man 1 bash` [web version from man7.org](https://man7.org/linux/man-pages/man1/bash.1.html).

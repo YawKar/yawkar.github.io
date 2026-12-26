@@ -95,8 +95,8 @@ lab:~$ echo "(l(1700)/l(16) + 1) * 5" | bc -l
 ```
 Let's round it down to 18.
 
-> **\[!\] UPD:** I was slightly wrong above while trying to derive the formula from the table alone, I've done it with high precision doubles while in reality `journald` uses much more harsh integer arithmetics:<br>
-> [systemd(v255):/src/journal/journald-rate-limit.c#159-185](https://github.com/systemd/systemd/blob/v255/src/journal/journald-rate-limit.c#L159-L185)
+> **\[!\] UPD:** I was slightly wrong above while trying to derive the formula from the table alone, I've done it with high precision doubles while in reality `journald` uses much more harsh integer arithmetics<br>
+> [`systemd(v255):/src/journal/journald-rate-limit.c#L159-L185`](https://github.com/systemd/systemd/blob/v255/src/journal/journald-rate-limit.c#L159-L185):
 > ```c
 > // my 1.7G becomes 1.7*2^30 bytes, thus k = 30
 > k = log2u64(available);
@@ -160,7 +160,7 @@ lab:~$ journalctl -u outburst --no-pager -o short-monotonic --no-hostname
 
 As we can see in just **two** seconds (`123->124`) our service successfully burst 34 messages, that's almost twice the actual burst limit (~18).
 
-> **\[!\] UPD:** in an UPD above I've already corrected myself, the actual burst limit was 17, not \~18. That means that our service has indeed burst exactly twice the actual burst limit.
+> **\[!\] UPD:** in a UPD above I've already corrected myself, the actual burst limit was 17, not \~18. That means that our service has indeed burst exactly twice the actual burst limit.
 
 ## Nuance 2: a suppressed summary message can be lost
 
@@ -272,13 +272,13 @@ lab:~$ journalctl -u permanently-lost-summary.service -o short-monotonic --no-ho
 ```
 Nope, no summary message. That's it.
 
-> **\[!\] UPD:** there's one more case worth highlighting when `journald` can loose suppressed summary messages much more often than the restart happens.
+> **\[!\] UPD:** there's one more case worth highlighting when `journald` can lose suppressed summary messages much more often than the restart happens.
 > As the number of simultaneously maintained rate limit groups in `journald` is finite, it vacuums old groups which leads to lost summary messages.
 >
 > <br>
 >
-> Every time a new rate limit group needs to be created `journald` does this vacuuming:<br>
-> [systemd(v255):/src/journal/journald-rate-limit.c#143](https://github.com/systemd/systemd/blob/v255/src/journal/journald-rate-limit.c#L143)
+> Every time a new rate limit group needs to be created `journald` does this vacuuming<br>
+> [`systemd(v255):/src/journal/journald-rate-limit.c#L143`](https://github.com/systemd/systemd/blob/v255/src/journal/journald-rate-limit.c#L143):
 > ```c
 > static JournalRateLimitGroup* journal_ratelimit_group_new(JournalRateLimit *r, const char *id, usec_t interval, usec_t ts) {
 >   // omitted code...
@@ -287,7 +287,7 @@ Nope, no summary message. That's it.
 >   LIST_PREPEND(lru, r->lru, g);
 > ```
 >
-> [systemd(v255):/src/journal/journald-rate-limit.c#115-123](https://github.com/systemd/systemd/blob/v255/src/journal/journald-rate-limit.c#L115-L123)<br>
+> [`systemd(v255):/src/journal/journald-rate-limit.c#L115-L123`](https://github.com/systemd/systemd/blob/v255/src/journal/journald-rate-limit.c#L115-L123):
 > ```c
 > static void journal_ratelimit_vacuum(JournalRateLimit *r, usec_t ts) {
 >   assert(r);
@@ -300,7 +300,7 @@ Nope, no summary message. That's it.
 
 ## Nuance 3: undocumented independent priority windows
 
-Actually that's an implementation detail, but it's interesting so let me show it to you first and then we dive into the source code:<br>
+Actually, that's an implementation detail. But it's interesting, so let me show it to you first, and then we dive into the source code:<br>
 ```shell,hl_lines=9
 lab:~$ cat burst_different_priorities.sh && chmod +x burst_different_priorities.sh
 #!/usr/bin/env bash
@@ -392,8 +392,8 @@ lab:~$ journalctl -u diff-priorities.service -o short-monotonic --no-hostname --
 
 <br>
 
-But to be certain about it, let's check out the source code:<br>
-[systemd(v255):/src/journal/journald-rate-limit.c#18-27](https://github.com/systemd/systemd/blob/v255/src/journal/journald-rate-limit.c#L18-L27)<br>
+But to be certain about it, let's check out the source code<br>
+[`systemd(v255):/src/journal/journald-rate-limit.c#L18-L27`](https://github.com/systemd/systemd/blob/v255/src/journal/journald-rate-limit.c#L18-L27):
 ```c
 // 👀 So here we see the mapping
 // 👀 from a priority to a window (a pool)
@@ -408,8 +408,8 @@ static const int priority_map[] = {
     [LOG_DEBUG]   = 4
 };
 ```
-And the actual logic of the `journald` rate limiter:<br>
-[systemd(v255):/src/journal/journald-rate-limit.c#229-255](https://github.com/systemd/systemd/blob/v255/src/journal/journald-rate-limit.c#L229-L255)<br>
+And the actual logic of the `journald` rate limiter<br>
+[`systemd(v255):/src/journal/journald-rate-limit.c#L229-L255`](https://github.com/systemd/systemd/blob/v255/src/journal/journald-rate-limit.c#L229-L255):
 ```c,hl_lines=2
 // 👀 the mapping! `p` is an independent pool
 p = &found->pools[priority_map[priority]];
@@ -447,6 +447,6 @@ return 0;
 It has its own quirks but most of the time you won't bump into them.
 
 # References
-- `man 5 journald.conf` [web version from man7.org](https://man7.org/linux/man-pages/man5/journald.conf.5.html)
-- `man 5 systemd.exec` [web version from man7.org](https://man7.org/linux/man-pages/man5/systemd.exec.5.html)
-- `systemd v255` source code [github](https://github.com/systemd/systemd/tree/v255)
+- `man 5 journald.conf` [web version from man7.org](https://man7.org/linux/man-pages/man5/journald.conf.5.html).
+- `man 5 systemd.exec` [web version from man7.org](https://man7.org/linux/man-pages/man5/systemd.exec.5.html).
+- `systemd v255` source code [GitHub](https://github.com/systemd/systemd/tree/v255).
