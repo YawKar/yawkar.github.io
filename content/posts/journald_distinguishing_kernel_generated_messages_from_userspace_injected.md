@@ -2,7 +2,7 @@
 title = "[journald] Distinguishing kernel-generated messages from user-space-injected"
 date = 2026-12-15
 [taxonomies]
-tags= ["linux", "journald"]
+tags= ["linux", "journald", "/dev/kmsg"]
 +++
 
 # Exposition
