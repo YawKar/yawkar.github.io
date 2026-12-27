@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en" prefix="og: https://ogp.me/ns#">
+<head>
+<meta charset="UTF-8" />
+<meta http-equiv="X-UA-Compatible"
+      content="IE=edge">
+<meta name="viewport"
+      content="width=device-width, initial-scale=1.0" />
+<meta name="description"
+      content="software, linux, nix, cats... what?" />
+<meta name="keywords"
+      content="yawkar, engineering, rust, linux" /> 
+
+<title>
+  [linux] Does `printk` have two rotation limits? // yawkar&#x27;s blog</title>
+<meta property="og:site_name" content="yawkar&#x27;s blog"/>
+<meta property="og:title" content="yawkar&#x27;s blog | [linux] Does `printk` have two rotation limits?"/>
+<meta property="og:type" content="website"/>
+<meta property="og:url" content="https://yawkar.github.io/posts/linux_does_devkmsg_have_two_rotation_limits/"/>
+<meta property="og:description" content="software, linux, nix, cats... what?"/>
+
+<meta name="twitter:card" content="summary_large_image"/>
+<meta name="twitter:title" content="[linux] Does `printk` have two rotation limits?"/>
+<meta name="twitter:description" content="software, linux, nix, cats... what?"/>
+<link rel="alternate" type="application/atom+xml" title="yawkar&#x27;s blog" href="https://yawkar.github.io/atom.xml">
+    <meta name="color-scheme" content="light dark">
+    
+    <style>
+html{font-family:monospace;font-size:1rem;line-height:1.5;margin:auto;max-width:70ch;padding:1.5rem 1em 3em}
+img{max-width:100%}img:not([src$=".svg"]),article>div,pre{border-radius:.3rem}img[src$="#pixelate"]{image-rendering:pixelated}
+h1,h2,h3,h4,h5,h6{font-size:inherit;margin:1rem 0 1em}
+h1::before{content:'# '/''}
+h2::before{content:'## '/''}
+h3::before{content:'### '/''}
+p{text-align:justify}p,ul,ol,.g,article>footer,article>header{margin:0 0 0.2em}
+pre,blockquote{padding:0.5rem;margin:0 0 0.2rem}
+pre{
+    overflow-x:auto;
+    scrollbar-width: thin;
+    scrollbar-gutter: stable;
+}
+@media (hover: hover) {
+  pre {
+    overflow-x: hidden;
+  }
+
+  pre:hover {
+    overflow-x: auto;
+  }
+}
+pre code{background:0!important}
+blockquote{border-left:3px solid}blockquote>*:last-child{margin-bottom:0}
+article>img,article>p>img,article>div{display:block;margin-bottom:1.5rem;width:100%}
+.yt{aspect-ratio:16/9;width:100%;overflow:hidden}.yt iframe{width:100%;height:100%;border:0}
+.s{font-size:.85rem}
+.theme{display:inline-block;width:1.5rem;height:1.5rem}.theme img,.theme svg{width:100%;height:100%}
+html.lt .theme img:first-child,html.lt .theme svg:first-child,html.dk .theme img:last-child,html.dk .theme svg:last-child{display:none}
+header>div{margin-bottom:1.5rem}footer{margin-top:1.5rem}body>footer{display:flex;justify-content:space-between;flex-wrap:wrap;gap:.5rem}
+body>footer img,body>footer svg{width:1em;height:1em;vertical-align:middle}
+.tags{padding:.5rem 0 0 0}.tags li{display:inline}.tags li+li::before{content:' · '}
+nav{display:flex;gap:.5rem;margin:1.5rem 0}nav a{flex:1;display:flex;flex-direction:column;align-items:center;overflow:hidden;font-weight:bold}nav img,nav svg{width:2rem;height:2rem;margin-bottom:.25rem}nav a .s{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(7rem,1fr));gap:.5rem}.g a{aspect-ratio:1;display:flex;align-items:center;justify-content:center}.g img{object-fit:contain;max-height:100%;max-width:100%}
+.p{list-style:none;padding:0}.p ul{margin:0}.p>li{display:flex;gap:1rem;margin-bottom:1rem}.p time{display:flex;flex-direction:column;align-items:center;min-width:3rem;margin:.25rem 0}.p time span:first-child{font-size:1.5em;line-height:1}
+ul, ol {
+  list-style: none;
+  padding-left: 0;
+}
+
+ol {
+  counter-reset: list-item; /* Starts the custom numbering */
+}
+
+/* Shared layout for all list items */
+ul li, ol li {
+  position: relative;
+  padding-left: 1.5em; /* Gives enough room for both dashes and numbers */
+}
+
+/* Unordered list dashes */
+ul li::before {
+  content: "-";
+  position: absolute;
+  left: 0;
+}
+
+/* Ordered list numbers */
+ol li {
+  counter-increment: list-item;
+}
+
+ol li::before {
+  content: counter(list-item) ".";
+  position: absolute;
+  left: 0;
+}
+.lb{position:fixed;inset:0;background:#000d;display:flex;align-items:center;justify-content:center;z-index:999;cursor:pointer}.lb img{max-width:95vw;max-height:95vh}
+@media(max-width:30em){html{font-size:.9rem}header .desc{display:none}}
+.footnote-definition{font-size:.85rem;margin:0 0 .5em;display:flex;gap:.5em}.footnote-definition-label{min-width:1.5em}.footnote-definition p{margin:0}.footnote-reference{margin:0 .15em}
+html.lt{background:oklch(.96 .08 97);--tc:#f5e6b3;color:#000}
+html.lt a{color:oklch(.53 .24 258)}
+html.lt a:visited{color:oklch(.48 .24 291)}
+html.lt a.active,html.lt a:active,html.lt a:hover{color:oklch(.53 .27 325)}
+html.lt p,html.lt ul,html.lt ol,html.lt .desc{color:oklch(.4 .11 59)}
+html.lt blockquote,html.lt pre,html.lt code,html.lt article>img,html.lt article>p>img,html.lt .g img{background:oklch(.94 .1 93)!important}
+html.lt ::selection{background:#36c;color:#fff}html.lt .giallo{color-scheme:light!important}
+html.dk{background:#000;--tc:#000;color:#fff}
+html.dk a{color:oklch(.87 .24 166)}
+html.dk a:visited{color:oklch(.79 .13 297)}
+html.dk a.active,html.dk a:active,html.dk a:hover{color:oklch(.76 .25 345)}
+html.dk p,html.dk ul,html.dk ol,html.dk .desc{color:oklch(.92 .15 95)}
+html.dk img[src$=".svg"],html.dk nav svg,html.dk .theme svg,html.dk footer svg{filter:invert(1)}
+html.dk blockquote,html.dk pre,html.dk code,html.dk article>img,html.dk article>p>img,html.dk .g img{background:#222!important}
+html.dk ::selection{background:#fc0;color:#000}html.dk .giallo{color-scheme:dark!important}
+a.active,a:active,a:hover{text-decoration-style:wavy}
+.tags a{text-decoration-style:dotted}
+hr{border:0;border-top:1px dashed;clear:both;margin-bottom:1.5rem}
+@media print{*{color:#000!important;filter:none!important}html[class][class] *{background:none!important}html{font-size:.8rem;max-width:none;padding:0;background:#fff!important}.theme{display:none}img,pre{break-inside:avoid}}
+    </style>
+    <meta name="theme-color" id="tc"><script>(function(){var m=matchMedia('(prefers-color-scheme:dark)'),t=localStorage.theme,h=document.documentElement,c=document.getElementById('tc');t=t=='dk'||t=='lt'?t:m.matches?'dk':'lt';localStorage.theme=t;h.className=t;function u(){c.content=getComputedStyle(h).getPropertyValue('--tc')}u();window.zb=function(){t=t==='dk'?'lt':'dk';localStorage.theme=t;h.className=t;u()}})()</script>
+    
+</head>
+<body>
+    
+    <header>
+        <div class="s" style="display:flex;justify-content:space-between;align-items:center">
+            <span><strong>yawkar&#x27;s blog</strong><span class="desc"> · software, linux, nix, cats... what?</span></span>
+            <a href="#" onclick="zb();return false" class="theme" aria-label="Toggle theme" title="Toggle theme"><img src="/icons/light.svg" alt="Light mode"><img src="/icons/asleep.svg" alt="Dark mode"></a>
+        </div>
+        <hr>
+        <nav>
+            <a href="https://yawkar.github.io/" aria-label="Home"><img src="/icons/home.svg" alt=""><span class="s">Home</span></a>
+            <a href="https://yawkar.github.io/posts/" aria-label="Posts" class="active" aria-current="page"><img src="/icons/chat.svg" alt=""><span class="s">Posts</span></a>
+            <a href="https://yawkar.github.io/gallery/" aria-label="Gallery"><img src="/icons/color-palette.svg" alt=""><span class="s">Gallery</span></a>
+            <a href="https://yawkar.github.io/tags/" aria-label="Tags"><img src="/icons/idea.svg" alt=""><span class="s">Tags</span></a>
+            <a href="https://yawkar.github.io/search/" aria-label="Search"><img src="/icons/search.svg" alt=""><span class="s">Search</span></a>
+            </nav>
+    </header>
+    <hr>
+    <main>
+    
+<article>
+  <header>
+    <h1>[linux] Does `printk` have two rotation limits?</h1>
+    <time class="s" datetime="2026-12-27">27 Dec 2026</time>
+  </header>
+  
+  <h1 id="Preamble">Preamble</h1>
+<p>In the previous post <a href="../linux_flooding_devkmsg_does_printk_have_ratelimit"><code>"[linux] Flooding `/dev/kmsg`, does `printk` have rate limit?"</code></a> I've noticed that <code>printk</code> has been consistently rotating over a suspiciously nice number, namely 8192.</p>
+<p>What better excuse to look into why?</p>
+<h1 id="Why_are_there_exactly_8192_messages?">Why are there exactly 8192 messages?</h1>
+<p>The answer lies in how <code>printk</code> ring buffer is implemented in the kernel.
+Surprisingly, it's implemented in two ring buffers<br>
+<a rel="external" href="https://github.com/torvalds/linux/blob/741be8d29b7ed4f9410ff8e70589e93b816f150a/kernel/printk/printk_ringbuffer.h#L95-L99"><code>linux:/kernel/printk/printk_ringbuffer.h#L95-L99</code></a>:</p>
+<pre class="giallo" style="color-scheme: light dark; color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);"><code data-lang="c"><span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">struct</span><span> printk_ringbuffer </span><span>{</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">  //</span><span style="color: light-dark(#6A737D, #6A737D);"> 👀 This buffer stores descriptors (i.e. metadata).</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">  struct</span><span> prb_desc_ring desc_ring</span><span>;</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">  //</span><span style="color: light-dark(#6A737D, #6A737D);"> 👀 This buffer stores messages&#39; texts.</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">  struct</span><span> prb_data_ring text_data_ring</span><span>;</span></span>
+<span class="giallo-l"><span style="color: light-dark(#005CC5, #79B8FF);">  atomic_long_t</span><span> fail</span><span>;</span></span>
+<span class="giallo-l"><span>}</span><span>;</span></span></code></pre><br>
+<p>As texts and descriptors are stored in different independent rings, there are two independent buffers for them each with its own size. Let's find out how these sizes are calculated!</p>
+<blockquote>
+<p>Side note: there are actually <strong>two</strong> <code>printk</code> ring buffers! One is static, used in early boot and is compiled into the kernel binary, and the other one is dynamic, used when kernel starts to be able to use dynamic allocations!<br>
+<a rel="external" href="https://github.com/torvalds/linux/blob/741be8d29b7ed4f9410ff8e70589e93b816f150a/kernel/printk/printk.c#L522-L524"><code>linux:/kernel/printk/printk.c#L522-L524</code></a>:</p>
+<pre class="giallo" style="color-scheme: light dark; color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);"><code data-lang="c"><span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">static</span><span style="color: light-dark(#D73A49, #F97583);"> struct</span><span> printk_ringbuffer printk_rb_dynamic</span><span>;</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">struct</span><span> printk_ringbuffer </span><span style="color: light-dark(#D73A49, #F97583);">*</span><span>prb </span><span style="color: light-dark(#D73A49, #F97583);">=</span><span style="color: light-dark(#D73A49, #F97583);"> &amp;</span><span>printk_rb_static</span><span>;</span></span></code></pre>
+<p>Despite this, they have the same internal implementation, and I will explore the static one.</p>
+</blockquote>
+<h1 id="Digging_printk_source_code">Digging <code>printk</code> source code</h1>
+<p>The <code>printk</code> ring buffer is instantiated using a macro.<br>
+<a rel="external" href="https://github.com/torvalds/linux/blob/741be8d29b7ed4f9410ff8e70589e93b816f150a/kernel/printk/printk.c#L519-L520"><code>linux:/kernel/printk/printk.c#L519-L520</code></a>:</p>
+<pre class="giallo" style="color-scheme: light dark; color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);"><code data-lang="c"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">_DEFINE_PRINTKRB</span><span>(</span><span>printk_rb_static</span><span>,</span><span> CONFIG_LOG_BUF_SHIFT </span><span style="color: light-dark(#D73A49, #F97583);">-</span><span> PRB_AVGBITS</span><span>,</span></span>
+<span class="giallo-l"><span>		 PRB_AVGBITS</span><span>,</span><span style="color: light-dark(#D73A49, #F97583);"> &amp;</span><span style="color: light-dark(#E36209, #FFAB70);">__log_buf</span><span>[</span><span style="color: light-dark(#005CC5, #79B8FF);">0</span><span>]</span><span>)</span><span>;</span></span></code></pre>
+<p>Which has the following parameters. (I grabbed a more general definition as it has these nice per-parameter comments.)<br>
+<a rel="external" href="https://github.com/torvalds/linux/blob/master/kernel/printk/printk_ringbuffer.h#L295-L309"><code>linux:</code></a>:</p>
+<pre class="giallo" style="color-scheme: light dark; color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);"><code data-lang="c"><span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">/**</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);"> * DEFINE_PRINTKRB() - Define a ringbuffer.</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);"> *</span></span>
+<span class="giallo-l" style="background-color: light-dark(#F6F8FA, #2B3036);"><span style="color: light-dark(#6A737D, #6A737D);"> * </span><span style="color: light-dark(#D73A49, #F97583);">@name</span><span style="color: light-dark(#6A737D, #6A737D);">:        The name of the ringbuffer variable.</span></span>
+<span class="giallo-l" style="background-color: light-dark(#F6F8FA, #2B3036);"><span style="color: light-dark(#6A737D, #6A737D);"> * </span><span style="color: light-dark(#D73A49, #F97583);">@descbits:</span><span style="color: light-dark(#6A737D, #6A737D);">    The number of descriptors as a power-of-2 value.</span></span>
+<span class="giallo-l" style="background-color: light-dark(#F6F8FA, #2B3036);"><span style="color: light-dark(#6A737D, #6A737D);"> * </span><span style="color: light-dark(#D73A49, #F97583);">@avgtextbits:</span><span style="color: light-dark(#6A737D, #6A737D);"> The average text data size per record as a power-of-2 value.</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);"> *</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);"> * This is a macro for defining a ringbuffer and all internal structures</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);"> * such that it is ready for immediate use. See _DEFINE_PRINTKRB() for a</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);"> * variant where the text data buffer can be specified externally.</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);"> */</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">#</span><span style="color: light-dark(#D73A49, #F97583);">define</span><span style="color: light-dark(#6F42C1, #B392F0);"> DEFINE_PRINTKRB</span><span>(</span><span style="color: light-dark(#E36209, #FFAB70);">name</span><span>,</span><span style="color: light-dark(#E36209, #FFAB70);"> descbits</span><span>,</span><span style="color: light-dark(#E36209, #FFAB70);"> avgtextbits</span><span>)</span><span style="color: light-dark(#005CC5, #79B8FF);">				\</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">static</span><span style="color: light-dark(#D73A49, #F97583);"> char</span><span> _##name##</span><span style="color: light-dark(#E36209, #FFAB70);">_text</span><span>[</span><span style="color: light-dark(#005CC5, #79B8FF);">1</span><span style="color: light-dark(#D73A49, #F97583);">U</span><span style="color: light-dark(#D73A49, #F97583);"> &lt;&lt;</span><span> (</span><span>(</span><span>avgtextbits</span><span>)</span><span style="color: light-dark(#D73A49, #F97583);"> +</span><span> (</span><span>descbits</span><span>)</span><span>)</span><span>]</span><span style="color: light-dark(#005CC5, #79B8FF);">			\</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">			__aligned</span><span>(</span><span style="color: light-dark(#6F42C1, #B392F0);">__alignof__</span><span>(</span><span style="color: light-dark(#D73A49, #F97583);">unsigned</span><span style="color: light-dark(#D73A49, #F97583);"> long</span><span>)</span><span>)</span><span>;</span><span style="color: light-dark(#005CC5, #79B8FF);">			\</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">_DEFINE_PRINTKRB</span><span>(</span><span>name</span><span>,</span><span> descbits</span><span>,</span><span> avgtextbits</span><span>,</span><span style="color: light-dark(#D73A49, #F97583);"> &amp;</span><span>_##name##</span><span style="color: light-dark(#E36209, #FFAB70);">_text</span><span>[</span><span style="color: light-dark(#005CC5, #79B8FF);">0</span><span>]</span><span>)</span></span></code></pre>
+<p>There is an expected average for a <code>printk</code> message size<br>
+<a rel="external" href="https://github.com/torvalds/linux/blob/741be8d29b7ed4f9410ff8e70589e93b816f150a/kernel/printk/printk.c#L509-L514"><code>linux:/kernel/printk/printk.c#L509-L514</code></a>:</p>
+<pre class="giallo" style="color-scheme: light dark; color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);"><code data-lang="c"><span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">/*</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);"> * Define the average message size. This only affects the number of</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);"> * descriptors that will be available. Underestimating is better than</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);"> * overestimating (too many available descriptors is better than not enough).</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);"> */</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">#</span><span style="color: light-dark(#D73A49, #F97583);">define</span><span style="color: light-dark(#6F42C1, #B392F0);"> PRB_AVGBITS</span><span style="color: light-dark(#005CC5, #79B8FF);"> 5</span><span style="color: light-dark(#6A737D, #6A737D);">	/*</span><span style="color: light-dark(#6A737D, #6A737D);"> 32 character average length </span><span style="color: light-dark(#6A737D, #6A737D);">*/</span></span></code></pre>
+<p>Then there's a configuration knob to control the number of descriptors.<br>
+<a rel="external" href="https://github.com/torvalds/linux/blob/741be8d29b7ed4f9410ff8e70589e93b816f150a/kernel/printk/printk.c#L516-L518"><code>linux:/kernel/printk/printk.c#L516-L518</code></a>:</p>
+<pre class="giallo" style="color-scheme: light dark; color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);"><code data-lang="c"><span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">#</span><span style="color: light-dark(#D73A49, #F97583);">if</span><span style="color: light-dark(#6F42C1, #B392F0);"> CONFIG_LOG_BUF_SHIFT</span><span style="color: light-dark(#D73A49, #F97583);"> &lt;=</span><span style="color: light-dark(#6F42C1, #B392F0);"> PRB_AVGBITS</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">#</span><span style="color: light-dark(#D73A49, #F97583);">error</span><span style="color: light-dark(#032F62, #9ECBFF);"> C</span><span style="color: light-dark(#032F62, #9ECBFF);">ONFIG_LOG_BUF_SHIFT value too small.</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">#</span><span style="color: light-dark(#D73A49, #F97583);">endif</span></span></code></pre>
+<p>Finally, there are symbols and variables that define both the length and the text buffer.<br>
+<a rel="external" href="https://github.com/torvalds/linux/blob/741be8d29b7ed4f9410ff8e70589e93b816f150a/kernel/printk/printk.c#L501-L507"><code>linux:/kernel/printk/printk.c#L501-L507</code></a>:</p>
+<pre class="giallo" style="color-scheme: light dark; color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);"><code data-lang="c"><span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">/*</span><span style="color: light-dark(#6A737D, #6A737D);"> record buffer </span><span style="color: light-dark(#6A737D, #6A737D);">*/</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">#</span><span style="color: light-dark(#D73A49, #F97583);">define</span><span style="color: light-dark(#6F42C1, #B392F0);"> LOG_ALIGN</span><span style="color: light-dark(#6F42C1, #B392F0);"> __alignof__</span><span>(</span><span style="color: light-dark(#D73A49, #F97583);">unsigned</span><span style="color: light-dark(#D73A49, #F97583);"> long</span><span>)</span></span>
+<span class="giallo-l" style="background-color: light-dark(#F6F8FA, #2B3036);"><span style="color: light-dark(#D73A49, #F97583);">#</span><span style="color: light-dark(#D73A49, #F97583);">define</span><span style="color: light-dark(#6F42C1, #B392F0);"> __LOG_BUF_LEN</span><span> (</span><span style="color: light-dark(#005CC5, #79B8FF);">1</span><span style="color: light-dark(#D73A49, #F97583);"> &lt;&lt;</span><span> CONFIG_LOG_BUF_SHIFT</span><span>)</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">#</span><span style="color: light-dark(#D73A49, #F97583);">define</span><span style="color: light-dark(#6F42C1, #B392F0);"> LOG_BUF_LEN_MAX</span><span> (</span><span>(</span><span>u32</span><span>)</span><span style="color: light-dark(#005CC5, #79B8FF);">1</span><span style="color: light-dark(#D73A49, #F97583);"> &lt;&lt;</span><span style="color: light-dark(#005CC5, #79B8FF);"> 31</span><span>)</span></span>
+<span class="giallo-l" style="background-color: light-dark(#F6F8FA, #2B3036);"><span style="color: light-dark(#D73A49, #F97583);">static</span><span style="color: light-dark(#D73A49, #F97583);"> char</span><span style="color: light-dark(#E36209, #FFAB70);"> __log_buf</span><span>[</span><span>__LOG_BUF_LEN</span><span>]</span><span style="color: light-dark(#6F42C1, #B392F0);"> __aligned</span><span>(</span><span>LOG_ALIGN</span><span>)</span><span>;</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">static</span><span style="color: light-dark(#D73A49, #F97583);"> char</span><span style="color: light-dark(#D73A49, #F97583);"> *</span><span>log_buf </span><span style="color: light-dark(#D73A49, #F97583);">=</span><span> __log_buf</span><span>;</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">static</span><span> u32 log_buf_len </span><span style="color: light-dark(#D73A49, #F97583);">=</span><span> __LOG_BUF_LEN</span><span>;</span></span></code></pre>
+<p>I want to take a minute and make sure we are on the same page for the maths here.</p>
+<pre class="giallo" style="color-scheme: light dark; color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);"><code data-lang="c"><span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">//</span><span style="color: light-dark(#6A737D, #6A737D);"> Let&#39;s take CONFIG_LOG_BUF_SHIFT=18.</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">//</span><span style="color: light-dark(#6A737D, #6A737D);"> Then the following declaration can be simplified.</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">_DEFINE_PRINTKRB</span><span>(</span><span>printk_rb_static</span><span>,</span><span> CONFIG_LOG_BUF_SHIFT </span><span style="color: light-dark(#D73A49, #F97583);">-</span><span> PRB_AVGBITS</span><span>,</span></span>
+<span class="giallo-l"><span>		 PRB_AVGBITS</span><span>,</span><span style="color: light-dark(#D73A49, #F97583);"> &amp;</span><span style="color: light-dark(#E36209, #FFAB70);">__log_buf</span><span>[</span><span style="color: light-dark(#005CC5, #79B8FF);">0</span><span>]</span><span>)</span><span>;</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">//</span><span style="color: light-dark(#6A737D, #6A737D);"> Substitute.</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">_DEFINE_PRINTKRB</span><span>(</span><span>printk_rb_static</span><span>,</span><span style="color: light-dark(#005CC5, #79B8FF);"> 18</span><span style="color: light-dark(#D73A49, #F97583);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);"> 5</span><span>,</span></span>
+<span class="giallo-l"><span style="color: light-dark(#005CC5, #79B8FF);">		 5</span><span>,</span><span style="color: light-dark(#D73A49, #F97583);"> &amp;</span><span style="color: light-dark(#E36209, #FFAB70);">__log_buf</span><span>[</span><span style="color: light-dark(#005CC5, #79B8FF);">0</span><span>]</span><span>)</span><span>;</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">//</span><span style="color: light-dark(#6A737D, #6A737D);"> Simplify.</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">_DEFINE_PRINTKRB</span><span>(</span><span>printk_rb_static</span><span>,</span><span style="color: light-dark(#005CC5, #79B8FF);"> 13</span><span>,</span></span>
+<span class="giallo-l"><span style="color: light-dark(#005CC5, #79B8FF);">		 5</span><span>,</span><span style="color: light-dark(#D73A49, #F97583);"> &amp;</span><span style="color: light-dark(#E36209, #FFAB70);">__log_buf</span><span>[</span><span style="color: light-dark(#005CC5, #79B8FF);">0</span><span>]</span><span>)</span><span>;</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">//</span><span style="color: light-dark(#6A737D, #6A737D);"> At the same time we know how to calculate __LOG_BUF_LEN</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">#</span><span style="color: light-dark(#D73A49, #F97583);">define</span><span style="color: light-dark(#6F42C1, #B392F0);"> __LOG_BUF_LEN</span><span> (</span><span style="color: light-dark(#005CC5, #79B8FF);">1</span><span style="color: light-dark(#D73A49, #F97583);"> &lt;&lt;</span><span> CONFIG_LOG_BUF_SHIFT</span><span>)</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">//</span><span style="color: light-dark(#6A737D, #6A737D);"> Substitute and simplify.</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">#</span><span style="color: light-dark(#D73A49, #F97583);">define</span><span style="color: light-dark(#6F42C1, #B392F0);"> __LOG_BUF_LEN</span><span style="color: light-dark(#005CC5, #79B8FF);"> 262144</span></span></code></pre>
+<p>That means, for <code>CONFIG_LOG_BUF_SHIFT=18</code>, we will have in available:</p>
+<ul>
+<li><code>2^13 =</code> <strong>8192 descriptors</strong> for metadata</li>
+<li>and <code>262144</code> bytes for the texts of the messages.</li>
+</ul>
+<blockquote>
+<p>Why <code>262144</code> is correct?</p>
+<pre class="giallo" style="color-scheme: light dark; color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);"><code data-lang="plain"><span class="giallo-l"><span>ExpectedMessageSize * NumberOfDescriptors =</span></span>
+<span class="giallo-l"><span>2^PRB_AVGBITS * 2^(CONFIG_LOG_BUF_SHIFT - PRB_AVGBITS) =</span></span>
+<span class="giallo-l"><span>2^5 * 2^13 =</span></span>
+<span class="giallo-l"><span>2^18 = 2^CONFIG_LOG_BUF_SHIFT = 262144</span></span></code></pre></blockquote>
+<h1 id="Resolution:_printk_ring_buffer_has_two_rotation_limits!">Resolution: <code>printk</code> ring buffer has two rotation limits!</h1>
+<ol>
+<li>Limit on <strong>the total number of descriptors (i.e. messages)</strong>! We calculated it above for a system with <code>CONFIG_LOG_BUF_SHIFT=18</code>, it is 8192.</li>
+<li>Limit on <strong>the byte capacity for the cumulative messages' texts</strong>!</li>
+</ol>
+<br>
+<p>Remember, I used messages in form of <code>flood_XXXXX</code> it costs from 7 (<code>flood_0</code>) up to 11 (<code>flood_20000</code>) bytes.</p>
+<pre class="giallo" style="color-scheme: light dark; color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);"><code data-lang="shellscript"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">lab:~$</span><span style="color: light-dark(#032F62, #9ECBFF);"> echo</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">n</span><span style="color: light-dark(#032F62, #9ECBFF);"> &quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">flood_0</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span style="color: light-dark(#D73A49, #F97583);"> |</span><span style="color: light-dark(#6F42C1, #B392F0);"> wc</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">c</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">7</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">lab:~$</span><span style="color: light-dark(#032F62, #9ECBFF);"> echo</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">n</span><span style="color: light-dark(#032F62, #9ECBFF);"> &quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">flood_20000</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span style="color: light-dark(#D73A49, #F97583);"> |</span><span style="color: light-dark(#6F42C1, #B392F0);"> wc</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">c</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">11</span></span></code></pre>
+<p>That's almost thrice less than the actual expected message size of 32.
+With messages of such size we would rather bump into the limit of descriptors than the byte capacity.
+That explains why I've bumped into 8192 consistently.</p>
+<h1 id="Bonus:_an_example_to_bump_into_the_byte_capacity_limit">Bonus: an example to bump into the byte capacity limit</h1>
+<pre class="giallo" style="color-scheme: light dark; color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);"><code data-lang="shellscript"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">lab:~$</span><span style="color: light-dark(#032F62, #9ECBFF);"> cat</span><span style="color: light-dark(#032F62, #9ECBFF);"> observe.sh</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6A737D, #6A737D);">#!</span><span style="color: light-dark(#6A737D, #6A737D);">/usr/bin/env bash</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">sudo</span><span style="color: light-dark(#032F62, #9ECBFF);"> sysctl</span><span style="color: light-dark(#032F62, #9ECBFF);"> kernel.printk_devkmsg=</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span style="color: light-dark(#005CC5, #79B8FF);">$</span><span style="color: light-dark(#005CC5, #79B8FF);">1</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">flood</span><span> (</span><span>)</span><span> {</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">  for</span><span> i</span><span style="color: light-dark(#D73A49, #F97583);"> in</span><span> $(</span><span style="color: light-dark(#6F42C1, #B392F0);">seq</span><span style="color: light-dark(#005CC5, #79B8FF);"> 20000</span><span>)</span><span>;</span><span style="color: light-dark(#D73A49, #F97583);"> do</span></span>
+<span class="giallo-l"><span style="color: light-dark(#005CC5, #79B8FF);">    echo</span><span style="color: light-dark(#032F62, #9ECBFF);"> `</span><span style="color: light-dark(#005CC5, #79B8FF);">printf</span><span style="color: light-dark(#032F62, #9ECBFF);"> &#39;</span><span style="color: light-dark(#032F62, #9ECBFF);">x%.0s</span><span style="color: light-dark(#032F62, #9ECBFF);">&#39;</span><span style="color: light-dark(#032F62, #9ECBFF);"> {1..64}</span><span style="color: light-dark(#032F62, #9ECBFF);">`</span><span>;</span></span>
+<span class="giallo-l"><span style="color: light-dark(#D73A49, #F97583);">  done</span></span>
+<span class="giallo-l"><span>}</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">sudo</span><span style="color: light-dark(#032F62, #9ECBFF);"> bash</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">c</span><span style="color: light-dark(#032F62, #9ECBFF);"> &quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">dmesg -C &amp;&amp;</span></span>
+<span class="giallo-l"><span style="color: light-dark(#032F62, #9ECBFF);">  $(</span><span style="color: light-dark(#005CC5, #79B8FF);">declare</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">f</span><span style="color: light-dark(#032F62, #9ECBFF);"> flood</span><span style="color: light-dark(#032F62, #9ECBFF);">)</span><span style="color: light-dark(#032F62, #9ECBFF);"> &amp;&amp;</span></span>
+<span class="giallo-l"><span style="color: light-dark(#032F62, #9ECBFF);">  flood &gt; /dev/kmsg &amp;&amp;</span></span>
+<span class="giallo-l"><span style="color: light-dark(#032F62, #9ECBFF);">  dmesg | grep -c xxxxxx &amp;&amp;</span></span>
+<span class="giallo-l"><span style="color: light-dark(#032F62, #9ECBFF);">  dmesg | wc -l &amp;&amp;</span></span>
+<span class="giallo-l"><span style="color: light-dark(#032F62, #9ECBFF);">  dmesg | tail -2</span></span>
+<span class="giallo-l"><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">lab:~$</span><span style="color: light-dark(#032F62, #9ECBFF);"> ./observe.sh</span><span style="color: light-dark(#032F62, #9ECBFF);"> on</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">kernel.printk_devkmsg</span><span style="color: light-dark(#032F62, #9ECBFF);"> =</span><span style="color: light-dark(#032F62, #9ECBFF);"> on</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">3276</span></span>
+<span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">3276</span></span>
+<span class="giallo-l"><span>[</span><span> 4864.865287</span><span>]</span><span> xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</span></span>
+<span class="giallo-l"><span>[</span><span> 4864.865599</span><span>]</span><span> xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</span></span></code></pre><h1 id="References">References</h1>
+<ul>
+<li><a rel="external" href="https://github.com/torvalds/linux/blob/741be8d29b7ed4f9410ff8e70589e93b816f150a/kernel/printk/printk.c">The Linux Kernel source code (GitHub mirror)</a>.</li>
+<li><a href="../linux_flooding_devkmsg_does_printk_have_ratelimit">This blog: <code>"[linux] Flooding `/dev/kmsg`, does `printk` have rate limit?"</code></a>.</li>
+</ul>
+
+  
+  
+  <footer class="s">
+    Tags: <a href='https://yawkar.github.io/tags/linux/'>linux</a>, <a href='https://yawkar.github.io/tags/devkmsg/'>&#x2F;dev&#x2F;kmsg</a>
+  </footer>
+  
+  
+</article>
+</main>
+    <hr>
+    <footer class="s">
+        <span>© yawkar&#x27;s blog 2026</span>
+        <span><img src="/icons/rss.svg" alt=""> Feeds: <a href="https://yawkar.github.io/atom.xml">Atom</a> · <a href="https://yawkar.github.io/rss.xml">RSS</a></span>
+    </footer>
+    
+    
+    
+    <script>document.querySelectorAll('article img[srcset]').forEach(i=>{if(i.closest('a'))return;i.style.cursor='pointer';i.onclick=()=>{let d=document.createElement('div'),s=i.srcset.split(',').pop().trim().split(' ')[0];d.className='lb';d.innerHTML='<img src="'+s+'">';document.body.style.overflow='hidden';d.onclick=()=>{d.remove();document.body.style.overflow=''};document.body.appendChild(d)}})</script>
+    </body>
+</html>
